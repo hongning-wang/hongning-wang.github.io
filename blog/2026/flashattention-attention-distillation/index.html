@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hijacking FlashAttention for Attention Distillation in 3 Lines — Hongning Wang</title>
+  <meta name="description" content="Use the student keys as values in two FlashAttention calls to recover the attention KL gradients.">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Google+Sans+Text:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Google+Sans+Code:ital,wght@0,400;0,500;1,400&display=swap">
+  <link rel="stylesheet" href="/assets/css/site.css?v=1798530219">
+  <script defer src="/assets/js/theme.js?v=1798530219"></script>
+  <script defer src="/assets/js/sidenotes.js?v=1798530219"></script>
+  <link rel="alternate" type="application/atom+xml" title="Hongning Wang" href="/feed.xml">
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        tags: "ams",
+        inlineMath: [["$", "$"], ["\\(", "\\)"]],
+        displayMath: [["$$", "$$"], ["\\[", "\\]"]]
+      },
+      options: {
+        skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script>
+  
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="site-brand" href="/">Hongning Wang</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/thesis/">Thesis</a>
+        <a href="/blog/" aria-current="page">Blog</a>
+        <button type="button" class="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container site-main">
+    
+
+<article class="post">
+  <header class="post-header">
+    <a class="post-back" href="/blog/">&larr; Blog</a>
+    <h1 class="post-title">Hijacking FlashAttention for Attention Distillation in 3 Lines</h1>
+    <p class="post-meta">
+      Hongning Wang,
+      <time datetime="2026-12-03">December 3, 2026</time>
+    </p>
+  </header>
+
+  <div class="prose">
+    <p>In this post, I will show how to find gradients with respect to the forward or reverse KL of the attention operator using only 3 lines of PyTorch. The only efficient implementation I could find is <strong>StreamKL</strong> which computes attention KL with a dedicated streaming kernel <a class="citation" href="#liu2026streamkl">(Liu et al., 2026)</a> for Hopper GPUs. Instead, this approach is simple and generalizes to any efficient implementation of attention on any hardware. Some code to test against: <a href="https://github.com/hongning-wang/attention-kl">https://github.com/hongning-wang/attention-kl</a></p>
+
+<h2 id="forward-kl">Forward KL</h2>
+<p>Write the attention matrix as \(O = \operatorname{softmax}(QK^\top/\sqrt{d})\), with softmax taken over keys. Use subscripts \(S\) for the student and \(T\) for the teacher.</p>
+
+<p>Here, we want the gradients of \(D_{\mathrm{KL}}(O_T \| O_S)\) with respect to the student queries and keys. At long sequence lengths, materializing either attention matrix takes quadratic memory, the specific case FlashAttention optimizes against <a class="citation" href="#dao2022flashattentionfastmemoryefficientexact">(Dao et al., 2022)</a>.</p>
+
+<p>If all we need for distillation is the gradient, we can reuse FlashAttention/any other efficient Attention kernel with a trick similar to the KL gradient recovery in <em>Multi-Token Prediction Done Right</em> <a class="citation" href="#teoh2026multitoken">(Teoh, 2026)</a>.</p>
+
+<p>Note that
+\(\nabla_{Q_S} D_{\mathrm{KL}}\bigl(\mathrm{stopgrad}(O_T) \| O_S\bigr)
+= \frac{1}{\sqrt{d_S}} (O_S - O_T) K_S,
+\qquad
+\nabla_{K_S} D_{\mathrm{KL}}\bigl(\mathrm{stopgrad}(O_T) \| O_S\bigr)
+= \frac{1}{\sqrt{d_S}} (O_S - O_T)^{\top} Q_S.\)</p>
+
+<p>Magically, we have the following surrogate:</p>
+
+\[L_{\mathrm{surr}} =
+\frac{1}{\sqrt{d_S}}
+\left\langle Q_S,\ \operatorname{stopgrad}(O_S-O_T)\,K_S \right\rangle.\]
+
+<p>where \(\langle \rangle\) is the Frobenius inner product.</p>
+
+<p>Now see that differentiating against \(Q_S\) gives the first gradient, and differentiating against \(K_S\) gives the second. Now observe that $O_SK_S$ and $O_TK_S$ can be computed very efficiently via FlashAttention $OV$ where $V = K_S$!</p>
+
+<p>The implementation is $3$ lines! Pseudocode</p>
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">Os_Ks</span> <span class="o">=</span> <span class="nf">flash_attn</span><span class="p">(</span><span class="n">Q_s</span><span class="p">.</span><span class="nf">detach</span><span class="p">(),</span> <span class="n">K_s</span><span class="p">.</span><span class="nf">detach</span><span class="p">(),</span> <span class="n">K_s</span><span class="p">)</span>
+<span class="n">Ot_Ks</span> <span class="o">=</span> <span class="nf">flash_attn</span><span class="p">(</span><span class="n">Q_t</span><span class="p">.</span><span class="nf">detach</span><span class="p">(),</span> <span class="n">K_t</span><span class="p">.</span><span class="nf">detach</span><span class="p">(),</span> <span class="n">K_s</span><span class="p">)</span>
+<span class="n">loss_attn_kl</span> <span class="o">=</span> <span class="p">(</span><span class="n">Q_s</span> <span class="o">*</span> <span class="p">(</span><span class="n">Os_Ks</span> <span class="o">-</span> <span class="n">Ot_Ks</span><span class="p">)).</span><span class="nf">sum</span><span class="p">()</span> <span class="o">/</span> <span class="n">math</span><span class="p">.</span><span class="nf">sqrt</span><span class="p">(</span><span class="n">d_s</span><span class="p">)</span>
+</code></pre></div></div>
+
+<h2 id="what-about-reverse-kl">What about reverse KL?</h2>
+
+<p>Flip the arguments and we get \(L = D_{\mathrm{KL}}(O_S \| \operatorname{stopgrad}(O_T))\).</p>
+
+<p>Consider the logits \(S = \frac{QK^\top}{\sqrt d}\) and let \(\Delta = S_{S} - S_{T}\) on the student’s support. Expanding one row gives</p>
+
+\[L_i = \sum_j O_{S,ij}\Delta_{ij}
++ \log\!\left(\sum_k e^{S_{T,ik}}\right)
+- \log\!\left(\sum_k e^{S_{S,ik}}\right).\]
+
+<p>Now differentiate with respect to \(S_{S,ij}\). The teacher term is constant, and differentiating the student LSE gives \(O_{S,ij}\).</p>
+
+\[\begin{aligned}
+\frac{\partial L_i}{\partial S_{S,ij}}
+&amp;= \sum_k \Delta_{ik}\,O_{S,ik}\left(\mathbf{1}_{k=j} - O_{S,ij}\right) \\
+&amp;= O_{S,ij}\left(\Delta_{ij} - \sum_k O_{S,ik}\Delta_{ik}\right).
+\end{aligned}\]
+
+<p>So the surrogate is just the student-weighted sum of the detached logit gaps:</p>
+
+\[L_{\mathrm{surr}} = \langle O_{S},\,\operatorname{stopgrad}(\Delta) \rangle.\]
+
+<p>Now realize</p>
+
+<p>\(\Delta
+= \begin{bmatrix} Q_S &amp; Q_T \end{bmatrix}
+  \begin{bmatrix} K_S/\sqrt{d_S} &amp; -K_T/\sqrt{d_T} \end{bmatrix}^{\top}.\).</p>
+
+<p>Rearranging the surrogate term</p>
+
+\[\begin{aligned}
+V &amp;= \operatorname{stopgrad}\!\left(\begin{bmatrix} K_S/\sqrt{d_S} &amp; -K_T/\sqrt{d_T} \end{bmatrix}\right),\\
+U &amp;= \operatorname{stopgrad}\!\left(\begin{bmatrix} Q_S &amp; Q_T \end{bmatrix}\right),\\
+\langle O,UV^\top\rangle
+&amp;=\operatorname{tr}(O^\top U V^\top)
+=\operatorname{tr}(V^\top O^\top U)
+=\operatorname{tr}(U^\top O V)
+=\langle U,OV\rangle. \\
+L_{\mathrm{surr}}
+&amp;= \left\langle U,\,
+   \underbrace{\operatorname{softmax}\!\left(Q_S K_S^\top/\sqrt{d_S}\right)}_{O_S} V
+   \right\rangle
+\end{aligned}\]
+
+<p>One FlashAttention call, and we never even run attention on the teacher for this gradient! Basically a free lunch. Also three lines : )))</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">V</span> <span class="o">=</span> <span class="n">torch</span><span class="p">.</span><span class="nf">cat</span><span class="p">([</span><span class="n">K_s</span> <span class="o">/</span> <span class="n">math</span><span class="p">.</span><span class="nf">sqrt</span><span class="p">(</span><span class="n">d_s</span><span class="p">),</span> <span class="o">-</span><span class="n">K_t</span> <span class="o">/</span> <span class="n">math</span><span class="p">.</span><span class="nf">sqrt</span><span class="p">(</span><span class="n">d_t</span><span class="p">)],</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">).</span><span class="nf">detach</span><span class="p">()</span>
+<span class="n">U</span> <span class="o">=</span> <span class="n">torch</span><span class="p">.</span><span class="nf">cat</span><span class="p">([</span><span class="n">Q_s</span><span class="p">,</span> <span class="n">Q_t</span><span class="p">],</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">).</span><span class="nf">detach</span><span class="p">()</span>
+<span class="n">loss_surr</span> <span class="o">=</span> <span class="p">(</span><span class="n">U</span> <span class="o">*</span> <span class="nf">flash_attn</span><span class="p">(</span><span class="n">Q_s</span><span class="p">,</span> <span class="n">K_s</span><span class="p">,</span> <span class="n">V</span><span class="p">)).</span><span class="nf">sum</span><span class="p">()</span>
+</code></pre></div></div>
+
+<p><strong>AI Acknowledgement</strong>: GPT 6.2 Astra and Gemini 4 Neon were used in this process. The author takes responsibility for all content.</p>
+
+  </div>
+
+  
+
+  
+    <section class="post-references" aria-labelledby="references-title">
+      <h2 id="references-title">References</h2>
+      <ol class="bibliography"><li>
+
+
+  
+  <span id="liu2026streamkl">Liu, G., Wang, Y., Li, C., Chen, W., Lin, J., Yao, Y., Ke, D., Ding, W., &amp; Zhao, J. (2026). StreamKL: Fast and memory-efficient KL divergence for boosting attention distillation. <i>ArXiv</i>. <a href="https://doi.org/10.48550/arXiv.2606.20005">https://doi.org/10.48550/arXiv.2606.20005</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="dao2022flashattentionfastmemoryefficientexact">Dao, T., Fu, D. Y., Ermon, S., Rudra, A., &amp; Ré, C. (2022). <i>FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness</i>. <a href="https://arxiv.org/abs/2205.14135">https://arxiv.org/abs/2205.14135</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="teoh2026multitoken">Teoh, J. (2026). Multi-token prediction done right. <i>ArXiv</i>. <a href="https://doi.org/10.48550/arXiv.2610.38331">https://doi.org/10.48550/arXiv.2610.38331</a></span>
+
+</li></ol>
+    </section>
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>hongning [at] mit [dot] edu</span>
+      <span>&copy; 2026 Hongning Wang</span>
+    </div>
+  </footer>
+</body>
+</html>

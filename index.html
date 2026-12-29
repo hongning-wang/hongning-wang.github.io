@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hongning Wang</title>
+  <meta name="description" content="Personal homepage and blog.">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Google+Sans+Text:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Google+Sans+Code:ital,wght@0,400;0,500;1,400&display=swap">
+  <link rel="stylesheet" href="/assets/css/site.css?v=1798530219">
+  <script defer src="/assets/js/theme.js?v=1798530219"></script>
+  <script defer src="/assets/js/sidenotes.js?v=1798530219"></script>
+  <link rel="alternate" type="application/atom+xml" title="Hongning Wang" href="/feed.xml">
+  
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="site-brand" href="/">Hongning Wang</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/" aria-current="page">Home</a>
+        <a href="/thesis/">Thesis</a>
+        <a href="/blog/">Blog</a>
+        <button type="button" class="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container site-main">
+    <section class="hero" aria-label="Introduction">
+  <div class="hero-text">
+    <h1 class="hero-title">Hongning Wang</h1>
+    <p class="hero-subtitle">hongning [at] mit [dot] edu</p>
+    <p class="hero-bio">
+      I am a second-year at MIT, studying Computer Science and Engineering. I am broadly interested in continual learning, new architectures and local AI. See a broader exposition of my <a href="/thesis/">interests</a>.
+    </p>
+    <p class="hero-note">
+      <em>I am looking for summer internships and compute support! Please reach out if you would like to chat or have any opportunities.</em>
+    </p>
+    
+    <div class="hero-links">
+      <a href="https://github.com/hongning-wang/">GitHub</a>
+      <a href="https://x.com/hongningwa">X</a>
+      <a href="mailto:hongning@mit.edu">Academic Email</a>
+    </div>
+  </div>
+  <img class="hero-photo" src="/assets/img/profile.png" alt="Hongning Wang" width="132" height="132" />
+</section>
+
+<section class="home-section" aria-labelledby="news-title">
+  <h2 id="news-title">News</h2>
+  <div class="news-list">
+    <div class="news-entry">
+      <time datetime="2026-11">November 2026</time>
+      <p>I accepted an offer to join Microsoft Copilot as a Software Engineering Intern for January 2027!</p>
+    </div>
+    <div class="news-entry">
+      <time datetime="2026-08">August 2026</time>
+      <p>I completed my first professional internship at Fidelity Investments, where I built knowledge-graph based memory for agents that generate insights based on multi-business-unit enterprise knowledge.</p>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" aria-labelledby="projects-title">
+  <h2 id="projects-title">Projects</h2>
+  <div class="project-list">
+    <article class="project-entry project-paper">
+      <h3 class="pub-title">Fast Weight External Memory</h3>
+      <p class="pub-authors">
+        Samuel Yuan<abbr class="pub-mark" title="equal contribution">*</abbr>,
+        <strong>Hongning Wang</strong><abbr class="pub-mark" title="equal contribution">*</abbr>,
+        Kaku Benti<abbr class="pub-mark" title="equal contribution">*</abbr>
+      </p>
+      <p class="pub-venue"><strong>arXiv</strong> 2026</p>
+      <p class="pub-description">
+        Augmenting pretrained model with external fast weight neural memory for memory and time-efficient recall of long-context data without test-time gradients.
+      </p>
+      <div class="pub-links">
+        <a href="https://arxiv.org/abs/2612.27029">arXiv</a>
+        <a href="https://github.com/sdkyuanpanda/FWEM">Code</a>
+      </div>
+    </article>
+    <article class="project-entry">
+      <h3><a href="https://github.com/hongning-wang/betapunt">BetaPunt</a></h3>
+      <p class="pub-authors">with Chris Wong and Aiden Jung</p>
+      <p class="project-description">
+        Self-play RL policy on variant of poker for MIT Pokerbots. Trained on one v6e-1 on Google Colab. Won Jump Trading Best Use of AI prize.
+      </p>
+    </article>
+  </div>
+</section>
+
+<p class="home-blog-link"><a href="/blog/">Read the blog</a> for some thoughts.</p>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>hongning [at] mit [dot] edu</span>
+      <span>&copy; 2026 Hongning Wang</span>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>5 Lines of JAX for Efficient Reverse KL (WIP) — Hongning Wang</title>
+  <meta name="description" content="Cross-Entropy in JAX pops out reverse KL.">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Google+Sans+Text:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Google+Sans+Code:ital,wght@0,400;0,500;1,400&display=swap">
+  <link rel="stylesheet" href="/assets/css/site.css?v=1798530219">
+  <script defer src="/assets/js/theme.js?v=1798530219"></script>
+  <script defer src="/assets/js/sidenotes.js?v=1798530219"></script>
+  <link rel="alternate" type="application/atom+xml" title="Hongning Wang" href="/feed.xml">
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        tags: "ams",
+        inlineMath: [["$", "$"], ["\\(", "\\)"]],
+        displayMath: [["$$", "$$"], ["\\[", "\\]"]]
+      },
+      options: {
+        skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script>
+  
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="site-brand" href="/">Hongning Wang</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/thesis/">Thesis</a>
+        <a href="/blog/" aria-current="page">Blog</a>
+        <button type="button" class="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container site-main">
+    
+
+<article class="post">
+  <header class="post-header">
+    <a class="post-back" href="/blog/">&larr; Blog</a>
+    <h1 class="post-title">5 Lines of JAX for Efficient Reverse KL (WIP)</h1>
+    <p class="post-meta">
+      Hongning Wang,
+      <time datetime="2026-12-04">December 4, 2026</time>
+    </p>
+  </header>
+
+  <div class="prose">
+    <p>In this post, I will show how to get full-vocabulary reverse KL gradients 
+\(D_{\mathrm{KL}}(\pi_S \| \mathrm{stopgrad}(\pi_{T}))\) 
+without manifesting logits The beam report outlines a method for writing kernels <a class="citation" href="#reflection2026beam">(Reflection Team, 2026)</a>. For fun, we outline a five-line solution in JAX.</p>
+
+<p>Reverse KL gradients are generally very useful in LLM literature. To my knowledge, it regularizes GRPO for RLVR <a class="citation" href="#deepseek2025r1">(Guo et al., 2025)</a>, the RL stage of instruction tuning <a class="citation" href="#ouyang2022instructgpt">(Ouyang et al., 2022)</a>, and LoRA RL <a class="citation" href="#trl2025grpo">(Hugging Face, 2025)</a>. It is sometimes used in on-policy distillation <a class="citation" href="#lu2025onpolicy">(Lu &amp; Thinking Machines Lab, 2025)</a> and OPSD <a class="citation" href="#zhao2026selfdistilled">(Zhao et al., 2026)</a>.</p>
+
+<p>At large vocabularies materializing the <code class="language-plaintext highlighter-rouge">(tokens, vocab)</code> logits blows up HBM memory. Teoh  showed you can hijack cross-entropy kernels for gradients, assuming a shared output matrix. <a class="citation" href="#teoh2026multitoken">(Teoh, 2026)</a>.</p>
+
+<p>We show that similar tricks are applicable in the reverse KL case, and extend to the case of different/moving output heads.</p>
+
+<p>Subtitle “student” with S and “teacher” with T.</p>
+<h2 id="reverse-kl-with-a-shared-head">Reverse KL with a shared head</h2>
+
+<p>Start with a frozen shared LM head \(W\). This is useful in say LoRA RL. For one token, write \(z_S = h_S W\), \(z_T = h_T W\), \(p = \operatorname{softmax}(z_S)\), \(q = \operatorname{softmax}(z_T)\), and \(\Delta = z_S - \mathrm{stopgrad}(z_T)\). With \(L = D_{\mathrm{KL}}(p \| \operatorname{stopgrad}(q))\), we aim to find \(\nabla_{h_S} L\). Expanding \(L\) gives.</p>
+
+\[L = \sum_i p_i \Delta_i + \operatorname{LSE}(z_T) - \operatorname{LSE}(z_S).\]
+
+<p>Now note that</p>
+
+\[\frac{\partial L}{\partial z_{S,j}}
+= \sum_i \Delta_i \, p_i (\mathbf{1}_{i=j} - p_j)
+= p_j \left(\Delta_j - \sum_i p_i \Delta_i\right).\]
+
+<p>To create a useful form, we can bring out one softmax with the following:</p>
+
+\[\nabla_{z_S} L = \left.\frac{d}{dt}\,\operatorname{softmax}(z_S + t\Delta)\right|_{t=0}.\]
+
+<p>This is starting to look promiseing. We just have to coax out one factor of \(W\)  so \((\nabla_{z_S} L) W^\top = \nabla_{h_S} L\)</p>
+
+<p>The cross-entropy kernel comes in handy. Note that cross-entropy backward at any dummy token \(y\) finds \(g(x) = (\operatorname{softmax}(xW) - e_y) W^\top\).</p>
+
+<p>Now the key step:  JVP at \(x = h_S\) along \(v = h_S - h_T\).</p>
+
+\[\begin{aligned}
+\operatorname{JVP}(g)(h_S;\, h_S - h_T)
+&amp;= \left.\frac{d}{dt}\,g\bigl(h_S+t(h_S-h_T)\bigr)\right|_{t=0} \\
+&amp;= \left.\frac{d}{dt}\,\operatorname{softmax}\bigl(z_S+t(z_S-z_T)\bigr)\right|_{t=0} W^\top \\
+&amp;= (\nabla_{z_S} L) W^\top = \nabla_{h_S} L.
+\end{aligned}\]
+
+<p>solves our problem :))).</p>
+
+<p>There is a little bit of a implementation difficulty. In most fused CE kernels there is no second derivative needed for the JVP.</p>
+
+<p>Thankfully there is somewhat of a escape hatch. In JAX, <code class="language-plaintext highlighter-rouge">jax.jvp</code> pushes tangents tile-by-tile through any pure-JAX chunked CE kernel so full logits are never materialized.</p>
+
+<p>The implementation is 4 lines! Pseudocode.:</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">ce_grad</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="nf">ce_bwd</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">W</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="nf">ce_lse</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">W</span><span class="p">))</span>
+<span class="n">v</span> <span class="o">=</span> <span class="n">jax</span><span class="p">.</span><span class="n">lax</span><span class="p">.</span><span class="nf">stop_gradient</span><span class="p">(</span><span class="n">h_s</span> <span class="o">-</span> <span class="n">h_t</span><span class="p">)</span>
+<span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">grad_h</span><span class="p">,</span> <span class="n">_</span><span class="p">)</span> <span class="o">=</span> <span class="n">jax</span><span class="p">.</span><span class="nf">jvp</span><span class="p">(</span><span class="n">ce_grad</span><span class="p">,</span> <span class="p">(</span><span class="n">jax</span><span class="p">.</span><span class="n">lax</span><span class="p">.</span><span class="nf">stop_gradient</span><span class="p">(</span><span class="n">h_s</span><span class="p">),),</span> <span class="p">(</span><span class="n">v</span><span class="p">,))</span>
+<span class="n">loss_surr</span> <span class="o">=</span> <span class="p">(</span><span class="n">h_s</span> <span class="o">*</span> <span class="n">grad_h</span><span class="p">).</span><span class="nf">sum</span><span class="p">()</span>
+</code></pre></div></div>
+
+<h2 id="different-or-trainable-heads">Different or trainable heads</h2>
+
+<p>What if the student and teacher have different heads? Or maybe you want your gradients to flow through the vocab head? This is more common in RL or distillation settings. Here we need to find \(\nabla_{W_S} L\) and \(\nabla{h_S} L\).</p>
+
+<p>In the first part we used \(h_S-h_T\) because multiplying by the shared head gave us \(z_S-z_T\). We can do the same thing here, with a few more bells and whistles. Just stack the heads:</p>
+
+\[W = \begin{bmatrix} W_S \\ W_T \end{bmatrix}, \qquad
+x = [h_S,\,0], \qquad v = [h_S,\,-h_T].\]
+
+<p>Now \(xW=z_S\) and \(vW=h_SW_S-h_TW_T=\Delta\). So we get exactly the same JVP as before, only this time multiplying by \(W^\top\) gives us two blocks:</p>
+
+\[\mathtt{ddx} = (\nabla_{z_S}L)W^\top
+= \big[\underbrace{(\nabla_{z_S}L)W_S^\top}_{\nabla_{h_S}L},\;
+       (\nabla_{z_S}L)W_T^\top\big].\]
+
+<p>The first \(d_S\) columns give us \(\nabla_{h_S}L\).</p>
+
+<p>Now we try to find \(\nabla_{W_S}L\)</p>
+
+<p>The CE backward kernel returns \(\mathtt{dW}=x^\top(\operatorname{softmax}(xW)-e_y)\). Take the same JVP of that output and keep the student rows:</p>
+
+\[\begin{aligned}
+\mathtt{ddW}_{[:d_S]}
+&amp;= \operatorname{JVP}\!\left(u\mapsto\nabla_{W_S}\operatorname{CE}(uW,y)\right)(x;v) \\
+&amp;= \left.\frac{d}{dt}\left[(1+t)h_S^\top
+   \big(\operatorname{softmax}(z_S+t\Delta)-e_y\big)\right]\right|_{t=0} \\
+&amp;= \underbrace{h_S^\top(p-e_y)}_{\mathtt{dW}_{[:d_S]}}
+ + \underbrace{h_S^\top\nabla_{z_S}L}_{\nabla_{W_S}L}.
+\end{aligned}\]
+
+<p>So subtract the kernel’s original weight gradient from its JVP:</p>
+
+\[\nabla_{W_S}L = \mathtt{ddW}_{[:d_S]}-\mathtt{dW}_{[:d_S]}.\]
+
+<p>There is a little bit of a problem here in that stacking the heads introduces a \(O((d_S + d_T)V)\) memory pressure. But this can be tiled away and is much cheaper than holding grdients. For the purpose of a provocative title, the following avoids tiling.</p>
+
+<div class="language-python highlighter-rouge"><div class="highlight"><pre class="highlight"><code><span class="n">W</span> <span class="o">=</span> <span class="n">jax</span><span class="p">.</span><span class="n">lax</span><span class="p">.</span><span class="nf">stop_gradient</span><span class="p">(</span><span class="n">jnp</span><span class="p">.</span><span class="nf">concatenate</span><span class="p">([</span><span class="n">W_s</span><span class="p">,</span> <span class="n">W_t</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+<span class="n">x</span> <span class="o">=</span> <span class="n">jax</span><span class="p">.</span><span class="n">lax</span><span class="p">.</span><span class="nf">stop_gradient</span><span class="p">(</span><span class="n">jnp</span><span class="p">.</span><span class="nf">concatenate</span><span class="p">([</span><span class="n">h_s</span><span class="p">,</span> <span class="n">jnp</span><span class="p">.</span><span class="nf">zeros_like</span><span class="p">(</span><span class="n">h_t</span><span class="p">)],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">))</span>
+<span class="n">v</span> <span class="o">=</span> <span class="n">jax</span><span class="p">.</span><span class="n">lax</span><span class="p">.</span><span class="nf">stop_gradient</span><span class="p">(</span><span class="n">jnp</span><span class="p">.</span><span class="nf">concatenate</span><span class="p">([</span><span class="n">h_s</span><span class="p">,</span> <span class="o">-</span><span class="n">h_t</span><span class="p">],</span> <span class="n">axis</span><span class="o">=-</span><span class="mi">1</span><span class="p">))</span>
+<span class="p">(</span><span class="n">_</span><span class="p">,</span> <span class="n">dW</span><span class="p">),</span> <span class="p">(</span><span class="n">ddx</span><span class="p">,</span> <span class="n">ddW</span><span class="p">)</span> <span class="o">=</span> <span class="n">jax</span><span class="p">.</span><span class="nf">jvp</span><span class="p">(</span><span class="k">lambda</span> <span class="n">x</span><span class="p">:</span> <span class="nf">ce_bwd</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">W</span><span class="p">,</span> <span class="n">y</span><span class="p">,</span> <span class="nf">ce_lse</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">W</span><span class="p">)),</span> <span class="p">(</span><span class="n">x</span><span class="p">,),</span> <span class="p">(</span><span class="n">v</span><span class="p">,))</span>
+<span class="n">loss_surr</span> <span class="o">=</span> <span class="p">(</span><span class="n">h_s</span> <span class="o">*</span> <span class="n">ddx</span><span class="p">[:,</span> <span class="p">:</span><span class="n">d_s</span><span class="p">]).</span><span class="nf">sum</span><span class="p">()</span> <span class="o">+</span> <span class="p">(</span><span class="n">W_s</span> <span class="o">*</span> <span class="p">(</span><span class="n">ddW</span><span class="p">[:</span><span class="n">d_s</span><span class="p">]</span> <span class="o">-</span> <span class="n">dW</span><span class="p">[:</span><span class="n">d_s</span><span class="p">])).</span><span class="nf">sum</span><span class="p">()</span>
+</code></pre></div></div>
+
+<h2 id="extensions">Extensions</h2>
+<p>Even if your kernel does not support JVP, finite differences can probably get you through. Also, the above method drops out entropy for free. Can you see why?</p>
+
+<p><strong>AI Acknowledgement</strong>: GPT 6.2 Astra and Gemini 4 Neon were used to prepare this. The author takes responsibility for the content above.</p>
+
+  </div>
+
+  
+
+  
+    <section class="post-references" aria-labelledby="references-title">
+      <h2 id="references-title">References</h2>
+      <ol class="bibliography"><li>
+
+
+  
+  <span id="reflection2026beam">Reflection Team. (2026). Beam Model Technical Report. <i>ArXiv Preprint ArXiv:2611.26358</i>. <a href="https://doi.org/10.48550/arXiv.2611.26358">https://doi.org/10.48550/arXiv.2611.26358</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="deepseek2025r1">Guo, D., Yang, D., Zhang, H., &amp; others. (2025). DeepSeek-R1 incentivizes reasoning in LLMs through reinforcement learning. <i>Nature</i>. <a href="https://doi.org/10.1038/s41586-025-09422-z">https://doi.org/10.1038/s41586-025-09422-z</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="ouyang2022instructgpt">Ouyang, L., Wu, J., Jiang, X., Almeida, D., Wainwright, C. L., Mishkin, P., Zhang, C., Agarwal, S., Slama, K., Ray, A., Schulman, J., Hilton, J., Kelton, F., Miller, L., Simens, M., Askell, A., Welinder, P., Christiano, P., Leike, J., &amp; Lowe, R. (2022). Training language models to follow instructions with human feedback. <i>Advances in Neural Information Processing Systems</i>, <i>35</i>. <a href="https://arxiv.org/abs/2203.02155">https://arxiv.org/abs/2203.02155</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="trl2025grpo">Hugging Face. (2025). <i>TRL: GRPO trainer (v0.19.0)</i>. <a href="https://github.com/huggingface/trl/blob/v0.19.0/trl/trainer/grpo_trainer.py#L1214-L1225">https://github.com/huggingface/trl/blob/v0.19.0/trl/trainer/grpo_trainer.py#L1214-L1225</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="lu2025onpolicy">Lu, K., &amp; Thinking Machines Lab. (2025). <i>On-policy distillation</i>. <a href="https://thinkingmachines.ai/blog/on-policy-distillation/">https://thinkingmachines.ai/blog/on-policy-distillation/</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="zhao2026selfdistilled">Zhao, S., Xie, Z., Liu, M., Huang, J., Pang, G., Chen, F., &amp; Grover, A. (2026). <i>Self-Distilled Reasoner: On-Policy Self-Distillation for Large Language Models</i>. <a href="https://arxiv.org/abs/2601.18734">https://arxiv.org/abs/2601.18734</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="teoh2026multitoken">Teoh, J. (2026). Multi-token prediction done right. <i>ArXiv</i>. <a href="https://doi.org/10.48550/arXiv.2610.38331">https://doi.org/10.48550/arXiv.2610.38331</a></span>
+
+</li></ol>
+    </section>
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>hongning [at] mit [dot] edu</span>
+      <span>&copy; 2026 Hongning Wang</span>
+    </div>
+  </footer>
+</body>
+</html>

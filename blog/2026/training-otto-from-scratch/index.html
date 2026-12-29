@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Training Otto From Scratch. Part 0: Architecture Design — Hongning Wang</title>
+  <meta name="description" content="Some architecture design for our little LLM project!">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Google+Sans+Text:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Google+Sans+Code:ital,wght@0,400;0,500;1,400&display=swap">
+  <link rel="stylesheet" href="/assets/css/site.css?v=1798530219">
+  <script defer src="/assets/js/theme.js?v=1798530219"></script>
+  <script defer src="/assets/js/sidenotes.js?v=1798530219"></script>
+  <link rel="alternate" type="application/atom+xml" title="Hongning Wang" href="/feed.xml">
+  
+  <script>
+    window.MathJax = {
+      tex: {
+        tags: "ams",
+        inlineMath: [["$", "$"], ["\\(", "\\)"]],
+        displayMath: [["$$", "$$"], ["\\[", "\\]"]]
+      },
+      options: {
+        skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"]
+      }
+    };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script>
+  
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="site-brand" href="/">Hongning Wang</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/thesis/">Thesis</a>
+        <a href="/blog/" aria-current="page">Blog</a>
+        <button type="button" class="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container site-main">
+    
+
+<article class="post">
+  <header class="post-header">
+    <a class="post-back" href="/blog/">&larr; Blog</a>
+    <h1 class="post-title">Training Otto From Scratch. Part 0: Architecture Design</h1>
+    <p class="post-meta">
+      Hongning Wang,
+      <time datetime="2026-12-29">December 29, 2026</time>
+    </p>
+  </header>
+
+  <div class="prose">
+    <p>Like the old movie <em>Ratatouille</em> says: anyone can train a language model. Having spent a semester with the language modeling class MIT 6.4610, I figured it’s about time to go through the rite of passage of training my own language model by human<sup id="fnref:1"><a href="#fn:1" class="footnote" rel="footnote" role="doc-noteref">1</a></sup> with my friend Tran Tran from Cornell! The big principle is that things will go wrong, so we will figure things out as we go.</p>
+
+<p>So, I present <strong>Otto</strong>! Otto is intended to be<sup id="fnref:2"><a href="#fn:2" class="footnote" rel="footnote" role="doc-noteref">2</a></sup> a ~2B parameter looped model. The name Otto is because the model is symmetric and <a href="#otter">otters</a> are cute :)).</p>
+
+<p>The architecture below is a first pass and ideation. I am certain that components will be added and reduced over time.</p>
+
+<p>Motivations:</p>
+
+<ol>
+  <li>Why not :D</li>
+  <li>Learn a couple of things about ML training at scale</li>
+  <li>Play around with some new theory</li>
+</ol>
+
+<p>To be clear, the design below is certainly more involved than it needs to or should be. I wanted to have the opportunity to try some new techniques and both be able to reference existing implementations and write my own code.</p>
+
+<h2 id="goal">Goal</h2>
+
+<p>Pretrain a byte-level LLM (~2B params, looped) with all the new bells and whistles to beat Chinchilla scaling and hopefully be competitive with some peer 2Bs (LFM 2, OLMo, Qwen3.5) on common benchmarks. In particular, I want to do this on free sources of compute, mainly MIT ORCD and whatever else I can get from generous benefactors.</p>
+
+<h2 id="tldr">TLDR</h2>
+
+<figure>
+  <img src="/assets/img/otto/design.jpg" alt="Otto architecture diagram showing the two-stage H-Net encoder/decoder with value routers, a looped 6-block main body with blockwise attention residuals, and detailed views of Triadic Stable GDN-2 and Mamba-3/SWA blocks." />
+</figure>
+
+<p>Some particular points of note:<sup id="fnref:3"><a href="#fn:3" class="footnote" rel="footnote" role="doc-noteref">3</a></sup></p>
+
+<ol>
+  <li>Somewhat modified H-Net (<a class="citation" href="#hwang2025hnet">Hwang et al., 2025</a>), particularly routing to avoid lookahead bias<sup id="fnref:4"><a href="#fn:4" class="footnote" rel="footnote" role="doc-noteref">4</a></sup></li>
+  <li>Triadic Stable GDN-2 (<a class="citation" href="#sieberling2026triadic">Sieberling et al., 2026</a>; <a class="citation" href="#hatamizadeh2026gdn2">Hatamizadeh et al., 2026</a>; <a class="citation" href="#zhang2026kdaplus">Zhang et al., 2026</a>)<sup id="fnref:5"><a href="#fn:5" class="footnote" rel="footnote" role="doc-noteref">5</a></sup></li>
+  <li>Looped Residuals (<a class="citation" href="#zhao2026loopres">Zhao et al., 2026</a>)</li>
+  <li>Attention Residuals (<a class="citation" href="#kimiteam2026attnres">Kimi Team et al., 2026</a>)</li>
+</ol>
+
+<p>These components are selected mostly based on aesthetic<sup id="fnref:6"><a href="#fn:6" class="footnote" rel="footnote" role="doc-noteref">6</a></sup> from the papers I have seen. It is likely we will not be able to ablate much more than a very basic scaling curve.</p>
+
+<p>After the pretraining stage, I would like to try out more techniques, notably:</p>
+
+<ol>
+  <li>FWEM (<a class="citation" href="#yuan2026fwem">Yuan et al., 2026</a>)</li>
+  <li>Sparse attention</li>
+  <li>Full-bandwidth transformer (<a class="citation" href="#wang2026fullbandwidth">Wang et al., 2026</a>)</li>
+  <li>Bidirectional Causal Attention (<a class="citation" href="#wang2026bca">Wang &amp; Wang, 2026</a>)</li>
+</ol>
+
+<p>and whatever other interesting results may come out.</p>
+
+<p>In the following sections, I provide some more detail on the reasoning behind the design and some theory. The systems-level work is markedly more complex and will be narrated as the infrastructure is built.</p>
+
+<h2 id="rooflines">Rooflines</h2>
+
+<p>We will utilize 2 B200s. Assume each B200 achieves 2,250 TFLOPs/s, giving 4,500 TFLOPs/s in total. At 30% MFU, we achieve 1,350 TFLOPs/s.</p>
+
+<p>The total training FLOPs are approximately</p>
+
+\[6ND = 6 \times 4\text{B} \times 250\text{B} = 6 \times 10^{21}\ \text{FLOPs}.\]
+
+<p>The estimated training time is roughly 2 months.</p>
+
+<h2 id="data">Data</h2>
+
+<p>The current plan is to utilize ~200B tokens of the high-quality partitions of Dolma and Nemotron-CC for pretraining. Midtraining will involve the SFT data from OLMo and Nemotron.</p>
+
+<p>This section will be clarified at a later time; I think it is too preliminary, especially because I am not entirely clear on the resources available.</p>
+
+<h2 id="want-to-support">Want to Support?</h2>
+
+<p>We are looking for compute support. If any MIT PI is able to provide access to the advanced access on ORCD or if any Cornell PI is able to unlock access to the HPC cluster, we would be very grateful!</p>
+
+<h2 id="tokenizer">Tokenizer</h2>
+
+<p>We employ a byte-level tokenizer, the H-Net (<a class="citation" href="#hwang2025hnet">Hwang et al., 2025</a>), with two encoder/decoder stages. In both stages we apply M2/SWA/M2, where M is Mamba-3 and SWA is applied over 1024 bytes. A brief explanation of Mamba is in the <a href="#what-is-mamba">appendix</a>.</p>
+
+<p>The reason I choose the H-Net is because I am a huge fan of byte-level networks.</p>
+
+<p>The rough goal of tokenization is in effect compression, to minimize the expected length of incoming text, subject to a maximum vocab size. This task is NP-complete.</p>
+
+<p>Historically, people tend to use some heuristics to build a fixed tokenization algorithm. A common algorithm is BPE<sup id="fnref:7"><a href="#fn:7" class="footnote" rel="footnote" role="doc-noteref">7</a></sup> and increasingly more sophisticated heuristics.<sup id="fnref:8"><a href="#fn:8" class="footnote" rel="footnote" role="doc-noteref">8</a></sup></p>
+
+<p>This doesn’t seem very bitter lesson aligned: why are we using fixed heuristics to form approximations for NP-complete problems? Instead, in-context neural tokenization is an axis of scaling. Even a small tokenization encoding layer ought to be able to provide better compression and assist in the performance of the main body.</p>
+
+<p>H-Nets also have a nice inference-time benefit <a href="https://goombalab.github.io/blog/2025/hnet-future/#speculative-decoding--h-net-is-redundant">outlined by Dr. Albert Gu</a>.<sup id="fnref:9"><a href="#fn:9" class="footnote" rel="footnote" role="doc-noteref">9</a></sup></p>
+
+<h3 id="what-is-an-h-net">What is an H-Net?<sup id="fnref:10"><a href="#fn:10" class="footnote" rel="footnote" role="doc-noteref">10</a></sup></h3>
+
+<p>H-Net (<a class="citation" href="#hwang2025hnet">Hwang et al., 2025</a>) is one popular method. Like human brains, a sequence of hierarchical chunking layers dynamically chunks bytes into higher and higher order abstractions of tokens. The final sequence is passed to a much larger main network before being dechunked by a sequence of hierarchical dechunking layers. Most critically, H-Nets are recursive! You can embed an H-Net into a deeper H-Net.</p>
+
+<p>The big idea is to treat chunking, which is obviously non-differentiable, like selection in an MoE layer.</p>
+
+<figure>
+  <img src="/assets/img/otto/hnet.png" alt="Architectural overview of a two-stage H-Net with dynamic chunking, routing module, downsampler, smoothing module, and upsampler." />
+</figure>
+
+<p>The main idea is that after embedding \(X\), dynamically apply a sequence mixing model \(H = \text{Encoder}(X)\). At this point, we route/chunk based on a predefined metric. Each latent is either passed through the main network, which may be another H-Net or a transformer or whatever one wants, or sent to the decoder via skip connections. In the H-Net paper, they choose cosine similarity of linear projections of adjacent positions.<sup id="fnref:11"><a href="#fn:11" class="footnote" rel="footnote" role="doc-noteref">11</a></sup></p>
+
+<p>Intuitively, the main goal is to just capture when the adjacent representations diverge enough such that a larger main network is needed to decode a challenging byte.</p>
+
+<p>The boundary probabilities at those selected positions are kept as \(P_t\) for dechunking.</p>
+
+<p>Once the main network produces compressed outputs \(\hat{z}_t\), we need to map them back to the original sequence length. One big issue is that discrete selection (\(b_t \in \{0, 1\}\)) kills gradients. The solution in H-Net is a two-part dechunking layer: a smoothing module followed by a confidence-weighted upsampler.</p>
+
+<p>First, the smoothing module runs a causal EMA over the outputs (now indexing over the compressed sequence) using the retained boundary probabilities \(P_t\):</p>
+
+\[\bar{z}_t = P_t \hat{z}_t + (1 - P_t)\bar{z}_{t-1}.\]
+
+<p>Next, the upsampler causally expands \(\bar{z}\) back to the original resolution by repeating each chunk until the next boundary and multiplies by a straight-through confidence score:</p>
+
+\[c_t = p_t^{b_t}(1 - p_t)^{1 - b_t}, \qquad \text{Upsampler}(\bar{z}, c)_t = \big(c_t + \text{stopgrad}(1 - c_t)\big)\tilde{z}_t.\]
+
+<p>Finally they add back a linear projection of the encoder residual, \(z_t = \text{Dechunk}(\hat{z}, p)_t + \text{Linear}(\hat{x}_t)\), and run it through the decoder. The encoder residual is kept off the main residual stream to keep things clean.</p>
+
+<p>We can regularize the compression with an MoE-like load balancing loss. At inference time, the lightweight encoder and decoder step on every byte while the big main network only wakes up at a predefined compression ratio, which gives adaptive compute and speedup.</p>
+
+<h3 id="surprise">Surprise</h3>
+
+<p>My very arbitrary view is that aesthetic things do better. The chunking mechanism and the plethora of regularizers is simply not very pretty.</p>
+
+<p>The issue, as <a href="https://www.cartesia.ai/blog/from-tokens-to-bytes-part-1#aside-how-does-this-compare-to-the-original-h-net">pointed out by Cartesia</a>, is that the original H-Net suffers from lookahead: the tokenizer sees the subsequent byte embedding when setting boundaries. Alternative solutions like BLT (<a class="citation" href="#pagnoni2024blt">Pagnoni et al., 2024</a>) roughly come down to chunking when the fast encoder is surprised by the next byte. The small issue with such methods is (1) lookahead to the next byte, and (2) the big model might not be much better, e.g. on RNG benchmarks like RULER.</p>
+
+<p>If we think about the point of the router/chunker from first principles, we selectively would like to route to the main network when it is advantageous. The most natural metric for “advantageous” is the expected marginal reduction in next-byte loss from pushing \(x_t\) through the main network. We attach a lightweight linear head to the encoder state (a gate) that predicts how many bits, \(\hat{v}_t\), the main network will save over the upcoming chunk if invoked at position \(t\). This is very similar to what Sam, Kaku, and I did for FWEM memory tokens (<a class="citation" href="#yuan2026fwem">Yuan et al., 2026</a>). Because \(\hat{v}_t\) depends only on \(\hat{x}_t\), routing is strictly causal and eager.</p>
+
+<p>To turn \(\hat{v}_t\) into discrete boundaries without an auxiliary ratio loss,<sup id="fnref:bit-saving"><a href="#fn:bit-saving" class="footnote" rel="footnote" role="doc-noteref">12</a></sup> we normalize \(\hat{v}_t\) by its running EMA mean, \(\tilde{v}_t = \min(\hat{v}_t / \bar{v},\, N)\), where \(N\) is the target compression ratio:</p>
+
+\[b_t = \mathbf{1}\!\left\{\left\lfloor \frac{\sum_{k=1}^{t} \tilde{v}_k}{N} \right\rfloor &gt; \left\lfloor \frac{\sum_{k=1}^{t-1} \tilde{v}_k}{N} \right\rfloor\right\}, \qquad b_1 = 1.\]
+
+<p>To supervise \(\hat{v}_t\) without ever running the main network on unfired bytes, we can explicitly train the router on only the bytes which go through the main network. For each fired chunk \(j\), we already have the counterfactual vector sitting in memory: the previous chunk’s output \(\hat{z}_{j-1}\). Running a cheap pass through the outer decoder with stale \(\hat{z}_{j-1}\) gives \(\mathcal{L}_{\text{stale}}\), and we regress \(\hat{v}_{t_j}\) against the bits saved:</p>
+
+\[\Delta \ell_j = \sum_{t \in \text{chunk } j} \operatorname{sg}\!\big(\max(\mathcal{L}_{\text{stale}, t} - \mathcal{L}_{\text{main}, t},\; 0)\big).\]
+
+<p>This also lets us drop H-Net’s smoothing and balancing loss. Since every stage’s router is supervised by actual byte cross-entropy saved by going one level deeper, the same rule nests cleanly across both H-Net stages.</p>
+
+<p>To warm-start, we can add a small jitter \(\epsilon\) where the router arbitrarily fires.</p>
+
+<h3 id="nope">NoPE</h3>
+
+<p>I dislike positional embedding for no particular reason. There are plenty of recurrent states, so we are fine with NoPE.</p>
+
+<h2 id="main-body-architecture">Main Body Architecture</h2>
+
+<p>We apply 24 layers, organized into six blocks of four layers. Each block contains 1 layer of Dense Attention followed by 3 layers of Triadic Stable GDN-2. We perform blockwise attention residuals. Moreover, we let the first block be the prelude, loop the middle 4 blocks analogously to <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling 2 Mini</a>, and set the last block as the coda. We use SwiGLU, as is standard, as the activation. We apply dynamic short convolutions to essentially all matmuls.</p>
+
+<p>Below we provide a brief exposition of the general methods.</p>
+
+<h3 id="dynamic-short-convolutions">Dynamic Short Convolutions</h3>
+
+<p>Dynamic Short Convolutions (<a class="citation" href="#sieberling2026dynconv">Sieberling et al., 2026</a>) build on the fact that including convolutions improves a transformer by enabling access to neighboring information. The authors find that applying an input-dependent (dynamic) convolution to every single matrix multiplication, including the attention, linear, and linear attention layers, improves performance.</p>
+
+<p>In general, the idea is that if we would like to perform \(y = Mx_t\), with \(M \in \mathbb{R}^{D \times D}\) and \(x_t \in \mathbb{R}^{D}\), we can first derive a channelwise convolution filter \(F_t \in \mathbb{R}^{W \times D}\) using a linear projection from \(x_t\). The linear projection is expensive: the authors find that low-rank performs the best with respect to parameter efficiency.</p>
+
+<p>Then we convolve \(Mx_t\) and the previous \(W-1\) projected vectors with \(F_t\), adding a residual connection to obtain</p>
+
+\[y_t = Mx_t + \sum_{i=0}^{W-1} F_t[i,:] \circ (Mx_{t-i}).\]
+
+<h3 id="stable-gdn-2">Stable GDN-2</h3>
+
+<p>An exposition on linear attention is in the <a href="#what-is-linear-attention">appendix</a>.</p>
+
+<p>GDN-2 (<a class="citation" href="#hatamizadeh2026gdn2">Hatamizadeh et al., 2026</a>) has an issue that the write matrix \(I - (b_t \circ k_t)k_t^\top\) is asymmetric, so the singular values can explode over time. Stable GDN-2 (KDA+) (<a class="citation" href="#zhang2026kdaplus">Zhang et al., 2026</a>) solves this by separating the write into a residual direction and an orthogonal direction. Specifically,</p>
+
+\[S_t = S_{t-1}\operatorname{Diag}(\alpha_t)(I - u_t u_t^\top) + (w_t \odot v_t)\big(u_t + \sqrt{1 - \alpha_t^2} \odot (k_t - u_t)\big)^\top,\]
+
+<p>with \(u_t = \sqrt{b_t} \odot k_t\).</p>
+
+<h3 id="triadic-linear-attention">Triadic Linear Attention</h3>
+
+<p>The main idea of Triadic Linear Attention (<a class="citation" href="#sieberling2026triadic">Sieberling et al., 2026</a>) is that the size of the recurrent state is a scaling dimension. One more way of scaling is <em>out</em>, to more dimensions.</p>
+
+<ul>
+  <li><strong>RNN:</strong> \(h_t = \sigma(W_1 h_{t-1} + W_2 x_t + b)\) — 1D state!</li>
+  <li><strong>Linear Attention (naive form):</strong> \(S_t = S_{t-1} + k_t \otimes v_t\), \(o_t = S_t q_t\) — 2D state.</li>
+</ul>
+
+<p>Can we keep going?</p>
+
+<ul>
+  <li><strong>Triadic Attention (naive form):</strong> 3D state in \(\mathbb{R}^{d \times E \times d}\). You get this with two keys and two queries!</li>
+</ul>
+
+\[S_t = S_{t-1} + k_t \otimes k_t' \otimes v_t, \qquad o_t = S_t \times_1 q_t \times_2 q_t' = \sum_{s \leq t} (q_t^\top k_s)(q_t'^\top k_s')\, v_s.\]
+
+<p>The naive form extends to most gated implementations, and triadic attention performs superior as one may expect.</p>
+
+<p>In a subsequent blog I will describe how to do triadic linear attention on Stable GDN-2. The systems challenge is certainly a headache from a first inspection.</p>
+
+<h3 id="looping">Looping<sup id="fnref:12"><a href="#fn:12" class="footnote" rel="footnote" role="doc-noteref">13</a></sup></h3>
+
+<p>We loop our transformer as looping is performant. A looped transformer can be divided into a prelude, looping core, and coda.</p>
+
+<p>We adopt the methodology of <a href="https://huggingface.co/thinkingmachines/Inkling-2-Mini">Inkling 2 Mini</a>, which is message passing.</p>
+
+<p>Specifically, divide the layers into blocks as with attention residuals. Cache the outputs of each block in the previous loop. In each loop, restart from the prelude. Then, at each layer, compute a “message” as a cross-attention Perceiver-style mix of the previous loop’s block residuals. Add the message with a gate to the incoming residual.</p>
+
+<h3 id="hyperconnections">Hyperconnections</h3>
+
+<p>The residual connection becomes a gradient bottleneck.</p>
+
+<p>There are two main ways around it: mHC and Attention Residuals.</p>
+
+<h4 id="mhc-">mHC <sup id="fnref:13"><a href="#fn:13" class="footnote" rel="footnote" role="doc-noteref">14</a></sup></h4>
+
+<p>In Manifold-Constrained Hyper-Connections (<a class="citation" href="#xie2026mhc">Xie et al., 2026</a>), instead of one residual stream you have \(n\)! Suppose \(h_t \in \mathbb{R}^{n \times C}\). More space for the gradient to go through. The update step in each layer \(F_t\) is pretty meh:</p>
+
+\[h_{t+1} = W^{\text{mix}} h_t + W^{\text{expand}} F_t(W^{\text{downproject}} h_t).\]
+
+<p>\(W^{\text{mix}}\) is constrained to be doubly stochastic to control the norms.</p>
+
+<p>This is pretty good. The update is a bit expensive, but you can do it in blockwise form (only expand after \(N\) blocks) (<a class="citation" href="#wang2026hires">Wang et al., 2026</a>).</p>
+
+<h4 id="attention-residuals-">Attention Residuals <sup id="fnref:14"><a href="#fn:14" class="footnote" rel="footnote" role="doc-noteref">15</a></sup></h4>
+
+<p>Alternatively, you can make the update step more expressive (<a class="citation" href="#kimiteam2026attnres">Kimi Team et al., 2026</a>). In the days of LSTMs, attention was invented to mix the outputs of previous timesteps. Today the ResNet is the LSTM turned 90 degrees. So let’s bring back attention across depth.</p>
+
+<p>At any layer (say layer \(L\)), learn a weight vector \(\mathbf{w}_L\). Instead of simply performing a residual across the previous layer, aggregate over all previous layers with attention weighting. Specifically, for all previous layers \(\ell_i = F_i(h_i)\),</p>
+
+\[h_L = \sum_{i=0}^{L-1} \alpha_{i \to L} \ell_i, \qquad \alpha_{i \to L} = \frac{\exp\!\left(\mathbf{w}_L^\top \operatorname{RMSNorm}(\ell_i)\right)}{\sum_{j=0}^{L-1} \exp\!\left(\mathbf{w}_L^\top \operatorname{RMSNorm}(\ell_j)\right)}.\]
+
+<p>It turns out you also only need to do attention residuals in blocks of ~6 layers for a good result.</p>
+
+<h2 id="training-infra">Training Infra</h2>
+
+<p>Tentatively we will use MIT ORCD.</p>
+
+<h2 id="next-steps">Next Steps</h2>
+
+<p>Fail fast. Fail hard. Get the hands dirty…</p>
+
+<p><strong>AI Acknowledgement</strong>: Gemini 4 Neon was used to proofread, correct LaTeX, and typeset equations occurring in external papers. The author takes responsibility for all content.</p>
+
+<hr />
+
+<h2 id="appendix">Appendix</h2>
+
+<h3 id="what-is-linear-attention">What is Linear Attention?</h3>
+
+<p>The big idea of all Transformer and linear attention/SSM variants is to perform <em>sequence mixing across position.</em> Transformers do this with KV caching. The KV cache is \(O(L)\) memory and the transformer is \(O(L^2)\) time complexity at training and \(O(L)\) at inference. Linear attention holds a recurrent state \(S_t\) instead, which trades expressivity for \(O(1)\) memory and \(O(L)\) speed at inference and training time.</p>
+
+<h4 id="linear-attention-is-an-rnn">Linear Attention is an RNN</h4>
+
+<p>Suppressing the dimension normalization, attention can be written as \(\text{softmax}(QK^\top)V\) (<a class="citation" href="#katharopoulos2020linear">Katharopoulos et al., 2020</a>). The big idea is \(QK^\top\) is really big and we would like to do \(K^\top V\) first. The simplest thing one can do is take out the softmax, which gives \((QK^\top)V = Q(K^\top V)\) (parallel form). The more familiar recurrent form is \(S_t = \sum_{j=1}^t v_j k_j^\top\), so that</p>
+
+\[S_t = S_{t-1} + v_t k_t^\top, \qquad y_t = S_t q_t.\]
+
+<p>At training time one can invoke the parallel form for \(O(L)\) training speed, while at inference time one can invoke the recurrent form for \(O(L)\) inference speed. This is generally true, although the parallel form becomes progressively more complicated.</p>
+
+<h4 id="gated-linear-attention">Gated Linear Attention</h4>
+
+<p>The simplest improvement we can make is to forget the previous state (<a class="citation" href="#yang2024gla">Yang et al., 2024</a>):</p>
+
+\[S_t = \alpha_t S_{t-1} + v_t k_t^\top.\]
+
+<p>From <a href="#mamba-2">Mamba-2</a> (<a class="citation" href="#dao2024mamba2">Dao &amp; Gu, 2024</a>), gating has a duality with SSMs.</p>
+
+<p>More generally, we can forget on a channel-wise basis:</p>
+
+\[S_t = S_{t-1}\operatorname{Diag}(\alpha_t) + v_t k_t^\top.\]
+
+<h4 id="delta-nets">Delta-Nets</h4>
+
+<p>We would like to improve retrieval from the state by having the state form an approximate key-value store, i.e., \(S_t k_t = v_t\) (<a class="citation" href="#yang2025deltanet">Yang et al., 2025</a>). The most natural update you can do is</p>
+
+\[S_t = S_{t-1} + \beta_t (v_t - S_{t-1} k_t) k_t^\top.\]
+
+<p>The nice part of this update step is that we can now interpret linear attention as gradient descent at inference time against the loss</p>
+
+\[L_t(S) = \frac{1}{2}\|S k_t - v_t\|_2^2.\]
+
+<p>The SSM duality still holds because</p>
+
+\[S_t = S_{t-1}(I - \beta_t k_t k_t^\top) + \beta_t v_t k_t^\top,\]
+
+<p>which is another common way to write the recurrent step.</p>
+
+<h4 id="gdn--kda">GDN / KDA</h4>
+
+<p>The natural next step is to combine gating and Delta-Nets (<a class="citation" href="#yang2025gdn">Yang et al., 2025</a>; <a class="citation" href="#kimiteam2025kimilinear">Kimi Team et al., 2025</a>). The simplest option is good enough:</p>
+
+\[S_t = S_{t-1}\operatorname{Diag}(\alpha_t)(I - \beta_t k_t k_t^\top) + \beta_t v_t k_t^\top.\]
+
+<p>Essentially, here you permit the previous state to forget and also selectively overwrite particular key-value associations.</p>
+
+<h4 id="gdn-2">GDN-2</h4>
+
+<p>The issue with GDN/KDA is that forgetting and overwriting are controlled by the same factor \(\beta\). GDN-2 (<a class="citation" href="#hatamizadeh2026gdn2">Hatamizadeh et al., 2026</a>) separates these into separate forget/write gates: \(b_t \in [0, 1]^{d_k}\), \(w_t \in [0, 1]^{d_v}\). The update in SSM form is</p>
+
+\[S_t = S_{t-1}\operatorname{Diag}(\alpha_t)\big(I - (b_t \circ k_t)k_t^\top\big) + (w_t \circ v_t) k_t^\top.\]
+
+<p>In the gradient form (writing \(\bar{S}_t = S_{t-1}\operatorname{Diag}(\alpha_t)\)), the update is</p>
+
+\[S_t = S_{t-1}\operatorname{Diag}(\alpha_t) + \big(w_t \circ v_t - \bar{S}_t(b_t \circ k_t)\big) k_t^\top.\]
+
+<h3 id="what-is-mamba">What is Mamba?</h3>
+
+<p>Mamba also operates with sequence mixing with \(O(L)\) speed and \(O(1)\) memory at training and inference time. They are built off the principles of SSMs, which hold a latent space \(h_t\). It turns out Mambas share a duality with linear attention in many ways, so many of the same principles apply.</p>
+
+<h4 id="continuous-time-ssms">Continuous-Time SSMs</h4>
+
+<p>Drawing from physics, control theory, etc., recur the latent space as</p>
+
+\[\dot{h}(t) = A h(t) + B x(t), \qquad y(t) = C^\top h(t) + D x(t), \tag{SSM}\]
+
+<p>where \(h(t) \in \mathbb{R}^N\), \(x(t), y(t) \in \mathbb{R}\) (per channel), \(A \in \mathbb{R}^{N \times N}\), and \(B, C \in \mathbb{R}^N\). We ignore the skip connection \(D x(t)\) in the following for brevity. The following literature provides varying ways of discretizing the differential equation.</p>
+
+<h4 id="time-invariant--s4">Time-Invariant / S4</h4>
+
+<p>Discretize the differential equation (<a class="citation" href="#gu2022s4">Gu et al., 2022</a>) as</p>
+
+\[h_t = \bar{A}_t h_{t-1} + \bar{B}_t x_t, \qquad y_t = \bar{C}_t^\top h_t, \tag{discrete}\]
+
+<p>with \(h_0 = 0\), where bars denote discretized parameters (and \(\bar{C}_t = C_t\), since \(C\) is unchanged by discretization). Note that this is now a seq2seq problem.</p>
+
+<p>In the time-invariant case, \(\bar{A}_t = \bar{A}\), \(\bar{B}_t = \bar{B}\), and \(\bar{C}_t = \bar{C}\). We may observe by induction (for \(t \ge 1\)) that, defining \(K_j = \bar{C}^\top \bar{A}^j \bar{B}\), we have \(y_t = \sum_{j=0}^{t-1} K_j x_{t-j}\). This is wonderful because \(y = K \ast x\), and the convolution is tractable as \(O(L \log L)\) from Algorithms, e.g. 6.1220. Various tricks make this computation feasible on a GPU, but the main point is that \(A\) is constrained as a diagonal with a low-rank correction.</p>
+
+<h4 id="mamba-1--s6">Mamba-1 / S6</h4>
+
+<p>One big issue with S4 is that the various matrices are time-invariant (<a class="citation" href="#gu2024mamba">Gu &amp; Dao, 2024</a>). This makes some tasks like <em>selective copying</em> (recall of specific words or phrases among filler) hard. Intuitively this makes sense because the convolution is applied globally, so selection is impossible. The authors note there is evidence that selective copying is one potential reason for in-context learning.</p>
+
+<p>We quite like the (discrete) equation from S4.</p>
+
+<p>We can make the matrices time-dependent by playing around with the indexing of time a little bit on (SSM). Proceed along time \(t_0 &lt; t_1 &lt; t_2 &lt; \dots\) where each time interval \(\Delta_k = t_k - t_{k-1}\) is short and not necessarily equal. Keep \(A\) as a learned time-independent real diagonal matrix; let \(B_k = s_B(x_k)\) and \(C_k = s_C(x_k)\) (learned projections) be input-dependent. Over one such interval \([t_{k-1}, t_k]\), writing \(h_k \triangleq h(t_k)\), the solution is</p>
+
+\[h_k = e^{\Delta_k A} h_{k-1} + \int_{t_{k-1}}^{t_k} e^{(t_k - \tau) A}\, B(\tau)\, x(\tau)\, d\tau. \tag{SSM Exact}\]
+
+<p>In Mamba, \(\Delta_k = \text{softplus}(\text{Parameter} + s_\Delta(x_k))\), where \(s_\Delta\) is a learned projection.</p>
+
+<p>We pretend that \(x(\tau) \equiv x_k\) and \(B(\tau) \equiv B_k\) are constant over \([t_{k-1}, t_k]\) (Zero-Order Hold). The integral evaluates to</p>
+
+\[\begin{aligned}
+h_k &amp;= \bar{A}_k h_{k-1} + \bar{B}_k x_k, \qquad \bar{A}_k = \exp(\Delta_k A), \\
+\bar{B}_k &amp;= (\Delta_k A)^{-1}\bigl(\exp(\Delta_k A) - I\bigr)\,\Delta_k B_k = A^{-1}\bigl(\exp(\Delta_k A) - I\bigr) B_k
+\end{aligned}\]
+
+<p>(often simplified via Euler discretization to \(\bar{B}_k \approx \Delta_k B_k\)).</p>
+
+<p>The authors observe that \(\Delta_k &gt; 0\) plays the role of controlling forgetting and focus on the current input. In the 1D case if \(A = -1\), the update step roughly reflects an LSTM.</p>
+
+<p>Unfortunately, convolutions no longer apply. The fortunate part is that the actual discretization and recurrence can be run directly in SRAM. Also, such linear recurrences can be run in \(O(L)\) time by prefix scan algorithms because they are associative under composition. Such associative scans are not matmuls, however, so modern accelerators don’t do so hot.</p>
+
+<figure>
+  <img src="/assets/img/otto/mamba1.png" alt="Mamba-1 block diagram showing linear projections, convolution, nonlinearity, and SSM sequence transformation." />
+</figure>
+
+<h4 id="mamba-2">Mamba-2</h4>
+
+<p>The big purpose of Mamba-2 (<a class="citation" href="#dao2024mamba2">Dao &amp; Gu, 2024</a>), among its many theoretical contributions, is to take advantage of the matmul units on an accelerator at the cost of some expressivity. TLDR is: force the discretized transition matrix \(\bar{A}_t = a_t I\), where \(a_t \in (0, 1)\) is a time-dependent scalar (e.g., \(a_t = e^{\Delta_t A}\) for a scalar \(A &lt; 0\), with \(\bar{B}_t = \Delta_t B_t\)).</p>
+
+<p>Specifically, we would like to rewrite (discrete) across all \(T\) timesteps and \(P\) channels (\(x_t, y_t \in \mathbb{R}^{1 \times P}\), \(h_t \in \mathbb{R}^{N \times P}\)) as a matrix multiplication \(Y = MX\), with \(M \in \mathbb{R}^{T \times T}\) and \(X, Y \in \mathbb{R}^{T \times P}\). By causality, the strictly upper-triangular part (\(t &lt; s\)) is all \(0\), and, similar to S4, the lower-triangular part (\(t \ge s\)) is \(M_{t,s} = C_t^\top \bar{A}_t \bar{A}_{t-1} \cdots \bar{A}_{s+1} \bar{B}_s\). \(M\) is so-called \(N\)-semiseparable. The key takeaway is that any clever way to factorize \(M\) gives you a new SSM algorithm.</p>
+
+<p>The really pretty part of the approach is the so-called State Space Duality between SSMs and linear attention. The intuition is that, from a more modern lens, we know that linear attention \(Y = (L \circ (Q K^\top)) V\) (\(L \in \mathbb{R}^{T \times T}\) is a causal mask) can be computed in the parallel form with fast matmuls at training time and run in the recurrent form at decode time.</p>
+
+<p>All we need to do is fit a nice mask. We can simply constrain \(\bar{A}_t = a_t I\) for a scalar \(a_t\). Then for \(t \ge s\) there is the following equivalence (\(Q_t = C_t\), \(K_s = \bar{B}_s\), and \(V = X\)):</p>
+
+\[M_{t, s} = \underbrace{\left(\prod_{j=s+1}^{t} a_j\right)}_{L_{t, s}} \cdot \underbrace{\big(C_t^\top \bar{B}_s\big)}_{Q_t^\top K_s}.\]
+
+<p>The other effect of the duality is that we can borrow multihead attention from the transformer by reshaping the channel dimension into <code class="language-plaintext highlighter-rouge">(num_heads, channels_per_head)</code>.</p>
+
+<p>Some systems-level work is needed to make the calculation efficient.</p>
+
+<figure>
+  <img src="/assets/img/otto/mamba2.png" alt="Mamba-2 block diagram with parallel A, X, B, C projections into the SSM layer." />
+</figure>
+
+<h4 id="mamba-3">Mamba-3</h4>
+
+<p>Without compromising the system-level improvements from Mamba-2 too much, Mamba-3 (<a class="citation" href="#lahoti2026mamba3">Lahoti et al., 2026</a>) improves the expressivity of Mamba-2.</p>
+
+<p>First, instead of zero-order hold / Euler discretization, the authors approximate the integral in (SSM Exact) using a generalized exponential-trapezoidal rule. Taking a data-dependent convex combination of the two endpoints of step \(t\) (of width \(\Delta_t\)) with factor \(\lambda_t \in [0, 1]\), we obtain a new recurrence (in terms of continuous-time \(A_t, B_t\)):</p>
+
+\[h_t = \underbrace{e^{\Delta_t A_t}}_{\alpha_t} h_{t-1} \;+\; \underbrace{(1 - \lambda_t)\,\Delta_t\, e^{\Delta_t A_t}}_{\beta_t} B_{t-1} x_{t-1} \;+\; \underbrace{\lambda_t\,\Delta_t}_{\gamma_t} B_t x_t.\]
+
+<p>Here \(\bar{A}_t = \alpha_t\), while the discretized input contribution is split across steps \(t - 1\) and \(t\). The authors observe that this recurrence essentially plays the role of a 2-token convolution, and hence substitutes for the conv1d layer from Mamba-1/Mamba-2.</p>
+
+<p>There is another problem, which is that previous algorithms cannot do state tracking! It is a well-known phenomenon that transformers can <a href="https://www.gromov.ai/research/grokking-modular-arithmetic">grok circular circuits to perform modular addition</a>. Yet in Mamba-2, \(a_t &gt; 0\) is real and positive, so it can only damp without oscillating or flipping polarity.</p>
+
+<p>The solution is to make the discretized transition \(\bar{A}_t\) complex-valued with data-dependent rotations. The approach is familiar from RoPE, but here it is data-dependent instead of position-dependent. Viewing the \(N\)-dimensional state as \(N/2\) complex pairs, predict data-dependent angles \(\theta_t = s_\theta(x_t) \in \mathbb{R}^{N/2}\) (e.g., via a linear projection), and let each complex entry of \(\bar{A}_t\) take the form \(r_t e^{i \theta_{t,m}}\) is the real scalar decay magnitude (analogous to \(a_t\) in Mamba-2). In real coordinates, this gives \(\bar{A}_t = r_t R(\theta_t) \in \mathbb{R}^{N \times N}\), where \(R(\theta_t)\) is the block-diagonal matrix of rotation matrices. Define the cumulative angle \(\Phi_t = \sum_{j=1}^{t} \theta_j\). Substituting \(\bar{A}_j = r_j R(\theta_j)\) into the Mamba-2 semiseparable matrix \(M\) yields (for \(t \ge s\)):</p>
+
+\[\begin{aligned}
+M_{t, s}
+&amp;= C_t^\top \left(\prod_{j=s+1}^{t} r_j R(\theta_j)\right) \bar{B}_s
+ = C_t^\top \left(\prod_{j=s+1}^{t} r_j\right) R(\Phi_t - \Phi_s)\, \bar{B}_s \\
+&amp;= \left(\prod_{j=s+1}^{t} r_j\right) \underbrace{\big(R(-\Phi_t)\, C_t\big)^\top}_{\tilde{C}_t^\top} \underbrace{\big(R(-\Phi_s)\, \bar{B}_s\big)}_{\tilde{B}_s}.
+\end{aligned}\]
+
+<p>Note that \(\bar{B}\) and \(C\) effectively go through data-dependent RoPE!</p>
+
+<p>As a final touch, you can make \(X_t, B_t, C_t\) low-rank (e.g. rank-4) instead of scalar. This is called MIMO. The architecture is as follows.</p>
+
+<figure>
+  <img src="/assets/img/otto/mamba3.png" alt="Mamba-3 block diagram featuring data-dependent RoPE and optional MIMO projections." />
+</figure>
+
+<h3 id="otter">Otter</h3>
+
+<p>For your amusement, an otter:</p>
+
+<figure>
+  <img src="/assets/img/otto/otter.png" alt="A close-up photo of a very round, cute otter." style="max-width: 420px;" />
+  <figcaption>Here is a photo of an otter that Tran found on the internet.</figcaption>
+</figure>
+
+<div class="footnotes" role="doc-endnotes">
+  <ol>
+    <li id="fn:1">
+      <p>I will try to do as much as possible by hand with my own brain. However, in 2026/2027 agents are obviously wonderful teachers and helpers. The definition of “by human” is that I will be able to answer any question about my code and design at the abstraction of a function or higher. <a href="#fnref:1" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:2">
+      <p>Very up in the air. <a href="#fnref:2" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:3">
+      <p>The diagram above was first generated by Gemini 4 Neon at the author’s direction because Figma is too hard ://. It was subsequently updated to reduce AI slop and improve the aesthetic. <a href="#fnref:3" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:4">
+      <p>Completely unsure if this works or not, up to change. <a href="#fnref:4" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:5">
+      <p>Triadic linear attention just makes <em>so much</em> sense no? <a href="#fnref:5" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:6">
+      <p>I personally no longer care for results from papers too much because alchemy results in too much variation. My metric is more whether the idea intuitively aligns with the trajectory and lessons of the past. <a href="#fnref:6" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:7">
+      <p>Recursively merge most commonly co-occurring tokens. <a href="#fnref:7" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:8">
+      <p>Thanks to <code class="language-plaintext highlighter-rouge">@scottjmaddox</code> on X/Twitter for introducing me to StochasTok (<a class="citation" href="#sims2026stochastok">Sims et al., 2026</a>). <a href="#fnref:8" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:9">
+      <p>I think adaptive coputation is much more natural than speculative decoding for inference acceleration. Where is your speculative decoder in your brain? <a href="#fnref:9" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:10">
+      <p>Thanks to Kristine Lu and Deep Learning @ MIT for introducing me to this architecture design. <a href="#fnref:10" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:11">
+      <p>Specifically, \(q_t = W_q \hat{x}_t\), \(k_t = W_k \hat{x}_t\), \(p_t = \frac{1}{2}\left(1 - \frac{q_t^\top k_{t-1}}{\|q_t\|\|k_{t-1}\|}\right) \in [0, 1]\), and \(b_t = \mathbf{1}_{\{p_t \ge 0.5\}}\). <a href="#fnref:11" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:bit-saving">
+      <p>Acknowledgement: I came up with this exact formalization of gating by bit saving through discussions with Gemini 4 Neon. <a href="#fnref:bit-saving" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:12">
+      <p>I recognize there are many many emerging papers on looping. I am just fond of Inkling’s approach for dividing a transformer into blocks of interacting layers. It is somewhat similar to the progression of information through hierarchy in the brain. <a href="#fnref:12" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:13">
+      <p>Used in Deepseek and Qwen. <a href="#fnref:13" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:14">
+      <p>Used in Kimi and Inkling. <a href="#fnref:14" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+  </ol>
+</div>
+
+  </div>
+
+  
+    
+    
+  
+
+  
+    <section class="post-references" aria-labelledby="references-title">
+      <h2 id="references-title">References</h2>
+      <ol class="bibliography"><li>
+
+
+  
+  <span id="hwang2025hnet">Hwang, S., Wang, B., &amp; Gu, A. (2025). Dynamic Chunking for End-to-End Hierarchical Sequence Modeling. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2507.07955">https://arxiv.org/abs/2507.07955</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="sieberling2026triadic">Sieberling, O., Runwal, B., Jin, D., Chin, R., Panda, R., &amp; Kim, Y. (2026). Triadic Linear Attention: Three-Dimensional Recurrent States for Long-Context Sequence Modeling. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2609.36529">https://arxiv.org/abs/2609.36529</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="hatamizadeh2026gdn2">Hatamizadeh, A., Choi, Y., &amp; Kautz, J. (2026). Gated DeltaNet-2: Decoupling Erase and Write in Linear Attention. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2605.22791">https://arxiv.org/abs/2605.22791</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="zhang2026kdaplus">Zhang, X., Hao, X., Liu, Z., Zhou, L., Zhang, Z., Chen, B., Lu, M., Lin, Z., Tang, B., Zhang, Y., Liu, L., Xiong, F., Su, J., &amp; Li, Z. (2026). KDA+: Understanding and Mitigating Recurrent State Instability. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2611.34051">https://arxiv.org/abs/2611.34051</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="zhao2026loopres">Zhao, X., Xu, H., Wang, K., Luo, Y., Ren, Y., Zhu, Z., Lou, Y., Xu, K., Wang, Y., Sarkar, K., &amp; You, Y. (2026). Unlocking the Power of Loops in Pretrained LLMs with Loop Residuals. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2611.31094">https://arxiv.org/abs/2611.31094</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="kimiteam2026attnres">Kimi Team, Chen, G., Zhang, Y., Su, J., &amp; others. (2026). Attention Residuals. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2603.15031">https://arxiv.org/abs/2603.15031</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="yuan2026fwem">Yuan, S., Wang, H., &amp; Benti, K. (2026). Fast Weight External Memory. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2612.27029">https://arxiv.org/abs/2612.27029</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="wang2026fullbandwidth">Wang, X., Cai, Z., Zhan, Z., Dong, H., Fan, Y., de Rosa, G., Pearce, T., &amp; Langford, J. (2026). Full-bandwidth transformer. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2608.08888">https://arxiv.org/abs/2608.08888</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="wang2026bca">Wang, B., &amp; Wang, C. (2026). BCA: Bidirectional Causal Attention. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2612.22625">https://arxiv.org/abs/2612.22625</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="pagnoni2024blt">Pagnoni, A., Pasunuru, R., Rodriguez, P., Nguyen, J., Muller, B., Li, M., Zhou, C., Yu, L., Weston, J., Zettlemoyer, L., Ghosh, G., Lewis, M., Holtzman, A., &amp; Iyer, S. (2024). Byte Latent Transformer: Patches Scale Better Than Tokens. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2412.09871">https://arxiv.org/abs/2412.09871</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="sieberling2026dynconv">Sieberling, O., Runwal, B., Panda, R., &amp; Kim, Y. (2026). Dynamic Short Convolutions Improve Transformers. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2606.03825">https://arxiv.org/abs/2606.03825</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="xie2026mhc">Xie, Z., Wei, Y., Cao, H., Zhao, C., &amp; others. (2026). mHC: Manifold-Constrained Hyper-Connections. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2512.24880">https://arxiv.org/abs/2512.24880</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="wang2026hires">Wang, Z., Lu, J., Ma, X., Zhang, J., Zhu, J., Ma, Y., &amp; Chen, J. (2026). Hierarchical Residuals: A Minimalist Decoupling of Residual Width from Compute Width. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2610.41711">https://arxiv.org/abs/2610.41711</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="katharopoulos2020linear">Katharopoulos, A., Vyas, A., Pappas, N., &amp; Fleuret, F. (2020). Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2006.16236">https://arxiv.org/abs/2006.16236</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="yang2024gla">Yang, S., Wang, B., Shen, Y., Panda, R., &amp; Kim, Y. (2024). Gated Linear Attention Transformers with Hardware-Efficient Training. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2312.06635">https://arxiv.org/abs/2312.06635</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="dao2024mamba2">Dao, T., &amp; Gu, A. (2024). Transformers are SSMs: Generalized Models and Efficient Algorithms Through Structured State Space Duality. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2405.21060">https://arxiv.org/abs/2405.21060</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="yang2025deltanet">Yang, S., Wang, B., Zhang, Y., Shen, Y., &amp; Kim, Y. (2025). Parallelizing Linear Transformers with the Delta Rule over Sequence Length. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2406.06484">https://arxiv.org/abs/2406.06484</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="yang2025gdn">Yang, S., Kautz, J., &amp; Hatamizadeh, A. (2025). Gated Delta Networks: Improving Mamba2 with Delta Rule. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2412.06464">https://arxiv.org/abs/2412.06464</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="kimiteam2025kimilinear">Kimi Team, Zhang, Y., Lin, Z., Yao, X., &amp; others. (2025). Kimi Linear: An Expressive, Efficient Attention Architecture. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2510.26692">https://arxiv.org/abs/2510.26692</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="gu2022s4">Gu, A., Goel, K., &amp; Ré, C. (2022). Efficiently Modeling Long Sequences with Structured State Spaces. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2111.00396">https://arxiv.org/abs/2111.00396</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="gu2024mamba">Gu, A., &amp; Dao, T. (2024). Mamba: Linear-Time Sequence Modeling with Selective State Spaces. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2312.00752">https://arxiv.org/abs/2312.00752</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="lahoti2026mamba3">Lahoti, A., Li, K. Y., Chen, B., Wang, C., Bick, A., Kolter, J. Z., Dao, T., &amp; Gu, A. (2026). Mamba-3: Improved Sequence Modeling using State Space Principles. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2603.15569">https://arxiv.org/abs/2603.15569</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="sims2026stochastok">Sims, A., Foster, T., Kaleb, K., Nguyen, T.-D. H., Lee, J., Foerster, J. N., Teh, Y. W., &amp; Lu, C. (2026). StochasTok: Improving Fine-Grained Subword Understanding in LLMs. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2506.01687">https://arxiv.org/abs/2506.01687</a></span>
+
+</li></ol>
+    </section>
+  
+</article>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>hongning [at] mit [dot] edu</span>
+      <span>&copy; 2026 Hongning Wang</span>
+    </div>
+  </footer>
+</body>
+</html>

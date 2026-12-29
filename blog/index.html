@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blog — Hongning Wang</title>
+  <meta name="description" content="Personal homepage and blog.">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Google+Sans+Text:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Google+Sans+Code:ital,wght@0,400;0,500;1,400&display=swap">
+  <link rel="stylesheet" href="/assets/css/site.css?v=1798530219">
+  <script defer src="/assets/js/theme.js?v=1798530219"></script>
+  <script defer src="/assets/js/sidenotes.js?v=1798530219"></script>
+  <link rel="alternate" type="application/atom+xml" title="Hongning Wang" href="/feed.xml">
+  
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="site-brand" href="/">Hongning Wang</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/thesis/">Thesis</a>
+        <a href="/blog/" aria-current="page">Blog</a>
+        <button type="button" class="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container site-main">
+    
+<header class="page-header">
+  <h1 class="page-title">Blog</h1>
+</header>
+
+<section class="blog-section" aria-label="Posts">
+  
+  
+  <ul class="post-list">
+    
+      
+        
+          
+          
+          
+          <li class="post-list-item post-folder">
+            <h2 class="post-list-title">Training Otto From Scratch</h2>
+            <p class="post-list-description">Training a ~2B parameter byte-level looped language model from scratch.</p>
+            <ul class="folder-posts">
+              
+              <li class="folder-post-item">
+                
+                <time class="folder-post-date" datetime="2026-12-29">December 29, 2026</time>
+                
+                <h3 class="folder-post-title"><a href="/blog/2026/training-otto-from-scratch/">Part 0: Architecture Design</a></h3>
+                <p class="folder-post-description">Some architecture design for our little LLM project!</p>
+              </li>
+              
+            </ul>
+          </li>
+        
+      
+    
+      
+        <li class="post-list-item">
+          
+          <h2 class="post-list-title">Fast Weights External Memory (Not Yet Available)</h2>
+          <p class="post-list-description"><a href="https://arxiv.org/abs/2612.27029">FWEM</a> outlines a new approach for long-context. This blog will accompany FWEM v2, which will be even cooler!</p>
+        </li>
+      
+    
+  </ul>
+  
+</section>
+
+<section class="tidbits-section" aria-labelledby="tidbits-title">
+  <h2 id="tidbits-title" class="tidbits-heading">Tidbits</h2>
+  <ul class="tidbit-list">
+    
+    <li class="tidbit-item">
+      <time class="tidbit-date" datetime="2026-12-04">December 4, 2026</time>
+      <h3 class="tidbit-title"><a href="/blog/2026/efficient-reverse-kl/">5 Lines of JAX for Efficient Reverse KL (WIP)</a></h3>
+      <p class="tidbit-description">Cross-Entropy in JAX pops out reverse KL.</p>
+    </li>
+    
+    <li class="tidbit-item">
+      <time class="tidbit-date" datetime="2026-12-03">December 3, 2026</time>
+      <h3 class="tidbit-title"><a href="/blog/2026/flashattention-attention-distillation/">Hijacking FlashAttention for Attention Distillation in 3 Lines</a></h3>
+      <p class="tidbit-description">Use the student keys as values in two FlashAttention calls to recover the attention KL gradients.</p>
+    </li>
+    
+  </ul>
+</section>
+
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>hongning [at] mit [dot] edu</span>
+      <span>&copy; 2026 Hongning Wang</span>
+    </div>
+  </footer>
+</body>
+</html>

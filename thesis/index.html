@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thesis — Hongning Wang</title>
+  <meta name="description" content="Personal homepage and blog.">
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Google+Sans:ital,wght@0,400..700;1,400..700&family=Google+Sans+Text:ital,wght@0,400;0,500;0,700;1,400;1,500&family=Google+Sans+Code:ital,wght@0,400;0,500;1,400&display=swap">
+  <link rel="stylesheet" href="/assets/css/site.css?v=1798530219">
+  <script defer src="/assets/js/theme.js?v=1798530219"></script>
+  <script defer src="/assets/js/sidenotes.js?v=1798530219"></script>
+  <link rel="alternate" type="application/atom+xml" title="Hongning Wang" href="/feed.xml">
+  
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="site-brand" href="/">Hongning Wang</a>
+      <nav class="site-nav" aria-label="Primary">
+        <a href="/">Home</a>
+        <a href="/thesis/" aria-current="page">Thesis</a>
+        <a href="/blog/">Blog</a>
+        <button type="button" class="theme-toggle" aria-label="Toggle dark mode" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container site-main">
+    <header class="page-header">
+  <h1 class="page-title">Thesis</h1>
+</header>
+
+<div class="prose">
+  <p>We are in fast-changing times. It is now easier with the power of AI to solve problems than to come up with the correct ones. I hope to maintain this document as a guide to my perspective on the future, and the sorts of ideas I am drawn to and interested in. This will update over time as my worldview changes.</p>
+
+  <p><em>Current version: December 2026</em></p>
+
+  <h2 id="recursive-self-intelligence-rsi-is-the-last-frontier-of-human-endeavor">Recursive Self-Intelligence (RSI) is the last frontier of human endeavor.</h2>
+
+  <p>My very rough definition of RSI is any system which is capable of developing a successor which is superior in all qualities of interest, and moreover the successor is capable of subsequently developing an even stronger successor, ad infinitum.</p>
+
+  <p>I believe that emergent innate capabilities of stronger models will supersede all secondary objectives of the form Agents/AI for X. This is generally well-supported by the developments of the past few years via improvements in the algorithms and scale of pretraining (<a class="citation" href="#hoffmann2022compute">Hoffmann et al., 2022</a>), reinforcement learning (<a class="citation" href="#ma2026mopd">Ma et al., 2026</a>) and general-purpose harnesses (<a class="citation" href="#zhang2026harnesses">Zhang et al., 2026</a>). RSI will bring about an even more rapid growth of these emergent strengths that will render even very sophisticated strategies of AI for X today primitive.<sup id="fnref:1"><a href="#fn:1" class="footnote" rel="footnote" role="doc-noteref">1</a></sup></p>
+
+  <p>Accordingly, two valuable sets of priorities are contributing to reaching and accelerating RSI, and to building a life well-lived in the superintelligence era.</p>
+
+  <h3 id="what-about-safety">What about safety?</h3>
+
+  <p>I am dubious of the argument that we should pace the frontier while we understand models better. First, I believe RSI is very probable: it has such potential that mutually agreeing to pace development is an extremely unstable state.</p>
+
+  <p>Technologically speaking, I argue that at some point in the post-RSI intelligence explosion, we will lose most of the interpretability of these models through techniques humans can develop. In fact the only way we can effectively steer and develop white-box understanding of stronger future models is through their capable peers.</p>
+
+  <p>As a terrible analogy, suppose the axis of capability is chess Elo and arbitrarily let’s say that the human race is rated 1800. We can probably develop a set of simple techniques to mostly describe the gameplay of a 1000 Elo player (say Qwen3-4B). But against Mikhail Tal (superintelligence) your framework will fall apart except at a very surface level. Already, existing models are coming up with new fundamental structures for math that we cannot understand from a black-box view (<a href="https://github.com/openai/math">openai/math</a>).</p>
+
+  <p>In this line of thinking, we can only ensure responsible models by active and ongoing alignment. So instead of using safety and alignment as an argument for stopping development, we should openly and democratically share superintelligence to build a pluralistic ecosystem of models which may balance each other and the will of their human creators.</p>
+
+  <h2 id="the-path-to-the-next-frontier-of-model-capabilities-rests-on-only-three-primitives-multimodality-online-continual-learning-from-experience-and-next-action-prediction">The path to the next frontier of model capabilities rests on only three primitives: multimodality, online continual learning from experience, and next action prediction.</h2>
+
+  <p>The bitter lesson (<a class="citation" href="#sutton2019bitter">Sutton, 2019</a>) is a classic story that very “general methods that leverage computation” at scale are the most effective. In short, the transformer and scaling trends have usurped pre-2016 neural architectures (LSTM, CNN, etc.) and inductive biases in language (<a class="citation" href="#brown2020fewshot">Brown et al., 2020</a>), vision (<a class="citation" href="#dosovitskiy2020image">Dosovitskiy et al., 2020</a>) and the natural sciences (<a class="citation" href="#jumper2021alphafold">Jumper et al., 2021</a>).</p>
+
+  <p>Today, research is no longer differentiated by architectures, but by the methodologies and goals in each domain and task. In language, research primarily centers on next-token prediction in pretraining and hillclimbing verifiable rewards (<a class="citation" href="#microsoft2026maithinking">The Microsoft AI Team, 2026</a>) in RL. In vision, to my knowledge the methods are plentiful: diffusion for generative modeling (<a class="citation" href="#li2025denoising">Li &amp; He, 2025</a>), self-supervision for representation learning (<a class="citation" href="#he2021mae">He et al., 2021</a>; <a class="citation" href="#kuhn2026levjepa">Kuhn et al., 2026</a>; <a class="citation" href="#simeoni2025dinov3">Siméoni et al., 2025</a>), and various residuals from classical vision tasks (segmentation, 3D reconstruction, etc.). In robotics, VLAs (<a class="citation" href="#pi2026pi1">Physical Intelligence, 2026</a>), world models (<a class="citation" href="#fu2026lewam">Fu et al., 2026</a>), and inverse dynamics on generative modeling (<a class="citation" href="#ryu2026mirror">Ryu et al., 2026</a>) are popular approaches taken by many labs.</p>
+
+  <p>Yet, across every space, the newest Google, OpenAI, or Anthropic model seems to zero-shot these tasks as well or even better than domain-specific models, by simply spitting out the next token over and over. Some examples: agentic robotics (<a class="citation" href="#yang2026astranomy">Yang et al., 2026</a>), weight-space programming (<a class="citation" href="#takehi2026weightspace">Takehi et al., 2026</a>), real-time computer use (<a href="https://openai.com/index/meet-skydive/">OpenAI Skydive</a>) and generating videos &amp; 3D worlds (<a class="citation" href="#zai2026glm54">Z.ai, 2026</a>).</p>
+
+  <p>The big signal, in my opinion, is that we are due for another unification, this time of methodologies behind the three primitives: multimodality, continual learning, and next action prediction. To extend a term from Vincent Sitzmann’s excellent post on the bitter lesson for vision (<a class="citation" href="#sitzmann2026bitter">Sitzmann, 2026</a>), the perception-action-learning loop is all we need. One can argue that this is why these powerful agents are so successful already: they perceive the world through powerful multimodal backbones, take agentic actions, and learn from feedback through in-context learning.</p>
+
+  <p>Why is this so? I offer the following explanation:</p>
+
+  <ol>
+    <li>Multimodality is potent! Through the Platonic Representation hypothesis (<a class="citation" href="#huh2024platonic">Huh et al., 2024</a>; <a class="citation" href="#balestriero2026platonic">Balestriero &amp; LeCun, 2026</a>), alignment develops a world representation in the model. The model can explore the solution space via reasoning (<a class="citation" href="#hao2024coconut">Hao et al., 2024</a>). Memory is also a modality (<a class="citation" href="#yuan2026fwem">Yuan et al., 2026</a>)!</li>
+    <li>Continual learning updates the “world model” at inference time in response to new information, allowing for plasticity and adaptation. As an additional benefit, it permits larger effective context windows. It must be done in the weights (although harnesses can provide another layer). Arguments in footnote<sup id="fnref:2"><a href="#fn:2" class="footnote" rel="footnote" role="doc-noteref">2</a></sup>.</li>
+    <li>Based on multimodal observations, the agent generates an action at inference time. This action generates a signal which improves the base model via continual learning or standard training.</li>
+  </ol>
+
+  <p>There is still a lot to do! I enumerate some questions and thoughts below.</p>
+
+  <ol>
+    <li>What is the best way to construct a multimodal world representation prior at training time? I am particularly curious if you can develop better representations by pruning out misaligned components.</li>
+    <li>Like humans, models should be able to dynamically reason through depth in addition to time (Chain of Thought). I am quite fond of hierarchical models such as the H-Net (<a class="citation" href="#hwang2025hnet">Hwang et al., 2025</a>) and of looping (<a class="citation" href="#zhu2025looped">Zhu et al., 2025</a>). Adaptive reasoning in depth is an incredibly important problem to be solved.<sup id="fnref:3"><a href="#fn:3" class="footnote" rel="footnote" role="doc-noteref">3</a></sup></li>
+    <li>Continual learning is quite underexplored despite existing literature. My perspective is that there are a lot of principles that can be generalized from the interaction of the hippocampus, neocortex and cerebellum that many existing papers don’t quite follow to a good extent. I will not list any to avoid singling out particular (very excellent) works.</li>
+    <li>Producing rewards from NTP/next action at inference time is flaky. There is no more scale and rewards are pretty scarce and non-verified. Some approaches I find interesting are test-time training (<a class="citation" href="#xiang2026selfpretraining">Xiang et al., 2026</a>; <a class="citation" href="#tandon2025testtime">Tandon et al., 2025</a>), forward-forward (<a class="citation" href="#hinton2022forward">Hinton, 2022</a>) and CLA-1 (<a class="citation" href="#constructor2026cla1">Constructor Team, 2026</a>).</li>
+  </ol>
+
+  <p>The ceiling is very high and we still have a ways to go. Undoubtedly an end-to-end architecture built on these three ideas will be as consequential as the transformer.</p>
+
+  <h2 id="at-scale-ai-models-should-exist-as-swarms-of-differentiated-sub-agents">At scale, AI models should exist as swarms of differentiated sub-agents.</h2>
+
+  <p>The achievements of humanity would not be possible without the formation of societies which enables the specialization of individuals. A notion taught in an introductory economics class is comparative advantage: two sides with relatively different production functions can both acquire gains from trade. These gains are greater with more specialization.</p>
+
+  <p>Human society roughly reflects this principle. In adolescence, the human brain becomes less plastic but acquires expertise to various niches. The pursuit of education and learning of abstract ideas is only possible because of the division of labor. For instance, many of the philosophers and scientists of the Renaissance and the Enlightenment came from aristocracy. These experts are able to contribute to their fields far more than a generalized “jack of all trades”. I think it is clear the collective achievement of humanity far dominates the accomplishments of any person, however great they may be.</p>
+
+  <p>Today, models are trained as fairly general reasoners. There is already early evidence which shows that specialization and reconsolidation produces stronger general reasoners (<a class="citation" href="#wang2025nemotron">Wang et al., 2025</a>; <a class="citation" href="#ma2026mopd">Ma et al., 2026</a>). I see in the future that models can be specialized to a much greater degree based on the principles of biological puberty and continual learning, which I believe will lead to much stronger individual models in their respective domains, particularly non-verifiable ones. To solve challenging problems, however, these models will need to collaborate in swarm dynamics. This in turn allows swarms to capture gains from trade and enables a great expansion of the “production” Pareto frontier from the general model.</p>
+
+  <h2 id="the-future-of-ai-is-hybrid-localcloud">The future of AI is hybrid local/cloud.</h2>
+
+  <p>To contextualize why locals will become part of a hybrid, I will employ two arguments.</p>
+
+  <p>The first is an analogy first communicated to me by Samuel Yuan. Today’s behemoth MoEs are like the mainframes of the past. They are static, centrally managed and time-shared. The local models are like the personal computer. Although nominally weaker, they provide more control, privacy and a set of capabilities unavailable to centralized rack-scale inference. These capabilities enable killer apps as significant as the spreadsheet.<sup id="fnref:4"><a href="#fn:4" class="footnote" rel="footnote" role="doc-noteref">4</a></sup></p>
+
+  <p>The second is more pragmatic. The ultimate goal of models is to achieve the highest intelligence per watt (<a class="citation" href="#saadfalcon2025ipw">Saad-Falcon et al., 2025</a>). One of the key findings of the IPW report is that a hybrid local and swarm setup achieves higher IPW than either alone. Indeed, hybrid use of local and cloud is not surprising: people already split their time between local processes (typing, mouse) and pinging the cloud (search, media).</p>
+
+  <p>I envision that the primary advantage of the cloud in the future will be larger models, and in particular swarms of models. The consumer will interface with their local agent, which will occasionally ping swarms in the cloud for help when needed. This combines the strengths of killer local apps with the higher IPW on challenging tasks of the cloud.</p>
+
+  <h2 id="what-next">What next?</h2>
+
+  <p>For the first time in a really long time, I feel optimistic about the future. Even after so long, it’s still the Wild West for AI research and we have barely scratched the surface. I have so many ideas about the points above that I aim to develop in the years to come.</p>
+
+  <p>Getting to RSI and making superintelligence accessible to all will trigger a new Renaissance for humanity, with enormous upsides and equally significant risks. One day I think I will look back upon these few months, now my third semester at MIT, as simpler and gentler times. In that future, I hope that I have done well for my peers and for the world. I pray crossing the boundary to the great superintelligence brings out the best of us, enabling self-actualization for all. And so the world begins anew.</p>
+
+  <p><strong>Acknowledgement:</strong> I recognize that none of these beliefs are particularly original. This page is meant to be a rough sketch of the problems I am interested in working and collaborating on over the next few years of my life. I am grateful to my peers at MIT and talented researchers and engineers at labs including Alpaca Research (alpa.ca), Constructor (constructoragi.com), and Truffle (truffle.net) for introducing me to many of these problems and ideas. I also note that the citations are far from comprehensive: I generally link one or two papers that I have found interest in.</p>
+
+<div class="footnotes" role="doc-endnotes">
+  <ol>
+    <li id="fn:1">
+      <p>This is not meant as a criticism of such projects. I have a lot of respect for applied AI projects and think that they offer a ton of learnings for FM research. <a href="#fnref:1" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:2">
+      <p>I will defer to the points <a href="https://x.com/lateinteraction/status/2131756380302266524">here</a> and add one of my own. An always-on agentic setup will experience so many tokens that it will very likely surpass the context window and many compactions. The context window is simply not as expressive as the weights in terms of holding information (e.g., <a class="citation" href="#garcia2026hebbian">Garcia et al., 2026</a>). Indeed, why would people keep switching to the next generation of Anthropic/OpenAI models that go through weight-level training if compaction and harnesses were good enough? <a href="#fnref:2" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:3">
+      <p>I actually think this new trend with decision models is unnecessary. Decision models (“System One Thinking”) are just regular models with very shallow reasoning in depth. <a href="#fnref:3" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+    <li id="fn:4">
+      <p>I’m being intentionally vague because many people I know are working on some sort of consumer local product. <a href="#fnref:4" class="reversefootnote" role="doc-backlink">&#8617;</a></p>
+    </li>
+  </ol>
+</div>
+
+</div>
+
+<section class="post-references" aria-labelledby="references-title">
+  <h2 id="references-title">References</h2>
+  <ol class="bibliography"><li>
+
+
+  
+  <span id="hoffmann2022compute">Hoffmann, J., Borgeaud, S., Mensch, A., Buchatskaya, E., Cai, T., Rutherford, E., Casas, D. de L., Hendricks, L. A., Welbl, J., Clark, A., Hennigan, T., Noland, E., Millican, K., Driessche, G. van den, Damoc, B., Guy, A., Osindero, S., Simonyan, K., Elsen, E., … Sifre, L. (2022). Training Compute-Optimal Large Language Models. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2203.15556">https://arxiv.org/abs/2203.15556</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="ma2026mopd">Ma, W., Wei, J., Zhao, L., Zhang, H., Xiao, B., Li, L., Yang, Q., Gao, B., Wang, Y., Li, R., Dong, J., Sui, Z., &amp; Luo, F. (2026). MOPD: Multi-Teacher On-Policy Distillation for Capability Integration in LLM Post-Training. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2606.30406">https://arxiv.org/abs/2606.30406</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="zhang2026harnesses">Zhang, A. L., Chakraborty, S., &amp; Khattab, O. (2026). Language Model Harnesses can be Compositional Generalizers. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2611.28298v1">https://arxiv.org/abs/2611.28298v1</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="sutton2019bitter">Sutton, R. (2019). <i>The Bitter Lesson</i>. <a href="http://www.incompleteideas.net/IncIdeas/BitterLesson.html">http://www.incompleteideas.net/IncIdeas/BitterLesson.html</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="brown2020fewshot">Brown, T. B., Mann, B., Ryder, N., Subbiah, M., Kaplan, J., Dhariwal, P., Neelakantan, A., Shyam, P., Sastry, G., Askell, A., Agarwal, S., Herbert-Voss, A., Krueger, G., Henighan, T., Child, R., Ramesh, A., Ziegler, D. M., Wu, J., Winter, C., … Amodei, D. (2020). Language Models are Few-Shot Learners. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2005.14165">https://arxiv.org/abs/2005.14165</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="dosovitskiy2020image">Dosovitskiy, A., Beyer, L., Kolesnikov, A., Weissenborn, D., Zhai, X., Unterthiner, T., Dehghani, M., Minderer, M., Heigold, G., Gelly, S., Uszkoreit, J., &amp; Houlsby, N. (2020). An Image is Worth 16x16 Words: Transformers for Image Recognition at Scale. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2010.11929">https://arxiv.org/abs/2010.11929</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="jumper2021alphafold">Jumper, J., Evans, R., Pritzel, A., Green, T., Figurnov, M., Ronneberger, O., Tunyasuvunakool, K., Bates, R., Žídek, A., Potapenko, A., Bridgland, A., Meyer, C., Kohl, S. A. A., Ballard, A. J., Cowie, A., Romera-Paredes, B., Nikolov, S., Jain, R., Adler, J., … Hassabis, D. (2021). Highly accurate protein structure prediction with AlphaFold. <i>Nature</i>, <i>596</i>(7873), 583–589. <a href="https://doi.org/10.1038/s41586-021-03819-2">https://doi.org/10.1038/s41586-021-03819-2</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="microsoft2026maithinking">The Microsoft AI Team. (2026). <i>MAI-Thinking-1: Building a Hill-Climbing Machine</i>. <a href="https://microsoft.ai/pdf/mai-thinking-1.pdf">https://microsoft.ai/pdf/mai-thinking-1.pdf</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="li2025denoising">Li, T., &amp; He, K. (2025). Back to Basics: Let Denoising Generative Models Denoise. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2511.13720">https://arxiv.org/abs/2511.13720</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="he2021mae">He, K., Chen, X., Xie, S., Li, Y., Dollár, P., &amp; Girshick, R. (2021). Masked Autoencoders Are Scalable Vision Learners. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2111.06377">https://arxiv.org/abs/2111.06377</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="kuhn2026levjepa">Kuhn, L., Maes, L., Serra, G., Le Lidec, Q., LeCun, Y., Balestriero, R., &amp; Buettner, F. (2026). LeVJEPA: Efficient &amp; Scalable Video Pretraining without the Heuristics. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2608.27395">https://arxiv.org/abs/2608.27395</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="simeoni2025dinov3">Siméoni, O., Vo, H. V., Seitzer, M., Baldassarre, F., Oquab, M., Jose, C., Khalidov, V., Szafraniec, M., Yi, S., Ramamonjisoa, M., Massa, F., Haziza, D., Wehrstedt, L., Wang, J., Darcet, T., Moutakanni, T., Sentana, L., Roberts, C., Vedaldi, A., … Bojanowski, P. (2025). DINOv3. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2508.10104">https://arxiv.org/abs/2508.10104</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="pi2026pi1">Physical Intelligence. (2026). <i>π1: Expanding the Horizon of Physical Autonomy</i>. <a href="https://www.pi.website/blog/pi1">https://www.pi.website/blog/pi1</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="fu2026lewam">Fu, M., Siebert, T., Halicki, E., &amp; Balestriero, R. (2026). LeWAM: End-to-End World and Action Modeling with JEPAs. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2610.12818">https://arxiv.org/abs/2610.12818</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="ryu2026mirror">Ryu, H., Chen, E. M., Wilcoxson, M., &amp; Sitzmann, V. (2026). Self-Improving Video-to-Action Models. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2610.24177">https://arxiv.org/abs/2610.24177</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="yang2026astranomy">Yang, J. X., Khetan, A., &amp; Zhang, S. (2026). <i>Astranomy: An Empirical Study of GPT-6 Astra as a Native Robot Policy</i>. <a href="https://research.nvidia.com/labs/srl/projects/astranomy/">https://research.nvidia.com/labs/srl/projects/astranomy/</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="takehi2026weightspace">Takehi, R., Teoh, J., Zhang, A., &amp; Khattab, O. (2026). <i>Sparks of Weight-Space Programming: LLMs can natively read &amp; write neural network weights</i>. <a href="https://rikiyat.github.io/blog/weight-space-programming/">https://rikiyat.github.io/blog/weight-space-programming/</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="zai2026glm54">Z.ai. (2026). <i>GLM-5.4: Toward Generalized Coding with Our First Loop Transformer</i>. <a href="https://z.ai/blog/glm-5.4">https://z.ai/blog/glm-5.4</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="sitzmann2026bitter">Sitzmann, V. (2026). <i>The flavor of the bitter lesson for computer vision</i>. <a href="https://www.vincentsitzmann.com/blog/bitter_lesson_of_cv/">https://www.vincentsitzmann.com/blog/bitter_lesson_of_cv/</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="huh2024platonic">Huh, M., Cheung, B., Wang, T., &amp; Isola, P. (2024). The Platonic Representation Hypothesis. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2405.07987">https://arxiv.org/abs/2405.07987</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="balestriero2026platonic">Balestriero, R., &amp; LeCun, Y. (2026). Proving and Improving the Platonic Representation Hypothesis with JEPAs. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2610.39302">https://arxiv.org/abs/2610.39302</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="hao2024coconut">Hao, S., Sukhbaatar, S., Su, D. J., Li, X., Hu, Z., Weston, J., &amp; Tian, Y. (2024). Training Large Language Models to Reason in a Continuous Latent Space. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2412.06769">https://arxiv.org/abs/2412.06769</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="yuan2026fwem">Yuan, S., Wang, H., &amp; Benti, K. (2026). Fast Weight External Memory. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2612.27029">https://arxiv.org/abs/2612.27029</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="hwang2025hnet">Hwang, S., Wang, B., &amp; Gu, A. (2025). Dynamic Chunking for End-to-End Hierarchical Sequence Modeling. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2507.07955">https://arxiv.org/abs/2507.07955</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="zhu2025looped">Zhu, R.-J., Wang, Z., Hua, K., Zhang, T., Li, Z., Que, H., Wei, B., Wen, Z., Yin, F., Xing, H., Li, L., Shi, J., Ma, K., Li, S., Kergan, T., Smith, A., Qu, X., Hui, M., Wu, B., … Eshraghian, J. (2025). Scaling Latent Reasoning via Looped Language Models. <i>ArXiv</i>. <a href="https://arxiv.org/pdf/2510.25741v2">https://arxiv.org/pdf/2510.25741v2</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="xiang2026selfpretraining">Xiang, V., Khalifa, M., Wu, I., Gandhi, A., Haber, N., &amp; Kumar, A. (2026). <i>Self-Pretraining at Test Time Enables Self-Improvement</i>. <a href="https://violetxi.github.io/self-pretraining/">https://violetxi.github.io/self-pretraining/</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="tandon2025testtime">Tandon, A., Dalal, K., Li, X., Koceja, D., Rød, M., Buchanan, S., Wang, X., Leskovec, J., Koyejo, S., Hashimoto, T., Guestrin, C., McCaleb, J., Choi, Y., &amp; Sun, Y. (2025). End-to-End Test-Time Training for Long Context. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2512.23675">https://arxiv.org/abs/2512.23675</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="hinton2022forward">Hinton, G. (2022). The Forward-Forward Algorithm: Some Preliminary Investigations. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2212.13345">https://arxiv.org/abs/2212.13345</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="constructor2026cla1">Constructor Team. (2026). <i>CLA-1: A General Continual Learner</i>. <a href="https://constructoragi.com/cla-1">https://constructoragi.com/cla-1</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="wang2025nemotron">Wang, B., Lee, C., Lee, N., Lin, S.-C., Dai, W., Chen, Y., Chen, Y., Yang, Z., Liu, Z., Shoeybi, M., Catanzaro, B., &amp; Ping, W. (2025). Nemotron-Cascade: Scaling Cascaded Reinforcement Learning for General-Purpose Reasoning Models. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2512.13607">https://arxiv.org/abs/2512.13607</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="saadfalcon2025ipw">Saad-Falcon, J., Narayan, A., Akengin, H. O., Griffin, J. W., Shandilya, H., Lafuente, A. G., Goel, M., Joseph, R., Natarajan, S., Guha, E. K., Zhu, S., Athiwaratkun, B., Hennessy, J., Mirhoseini, A., &amp; Ré, C. (2025). Intelligence per Watt: Measuring Intelligence Efficiency of Local AI. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2511.07885">https://arxiv.org/abs/2511.07885</a></span>
+
+</li>
+<li>
+
+
+  
+  <span id="garcia2026hebbian">Garcia, R., Liu, J., Junkins, R., Eyuboglu, S., Rudra, A., &amp; Ré, C. (2026). MLPs are Hebbians: Constructing Efficient Fact-Storing MLPs for Transformers. <i>ArXiv</i>. <a href="https://arxiv.org/abs/2607.10034">https://arxiv.org/abs/2607.10034</a></span>
+
+</li></ol>
+</section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>hongning [at] mit [dot] edu</span>
+      <span>&copy; 2026 Hongning Wang</span>
+    </div>
+  </footer>
+</body>
+</html>
